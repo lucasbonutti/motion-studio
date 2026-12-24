@@ -1,0 +1,121 @@
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="utf-8" />
+    <title>Anatomia dos anéis</title>
+    <style>
+      html,
+      body,
+      svg {
+        width: 100%;
+        height: 100%;
+        margin: 0;
+        display: block;
+      }
+      body {
+        background: #060b13;
+        color: #f9f0d7;
+      }
+      text {
+        font-family: Arial, sans-serif;
+        fill: currentColor;
+        text-anchor: middle;
+      }
+    </style>
+  </head>
+  <body>
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1080 1920">
+      <defs>
+        <radialGradient id="dust">
+          <stop stop-color="#354455" />
+          <stop offset="1" stop-color="#060b13" />
+        </radialGradient>
+        <radialGradient id="light" cx=".18" cy=".06" r=".91">
+          <stop stop-color="#fff3ca" />
+          <stop offset=".43" stop-color="#c58e59" />
+          <stop offset=".75" stop-color="#4d3325" />
+          <stop offset=".96" stop-color="#0b131e" />
+        </radialGradient>
+        <linearGradient id="ice">
+          <stop stop-color="#ffffff" />
+          <stop offset=".5" stop-color="#ffc582" />
+          <stop offset="1" stop-color="#957756" />
+        </linearGradient>
+        <clipPath id="disc"><circle r="263" /></clipPath>
+        <linearGradient id="shade">
+          <stop stop-color="#000" stop-opacity=".5" />
+          <stop offset="1" stop-color="#070b12" stop-opacity="0" />
+        </linearGradient>
+      </defs>
+      <ellipse cx="503" cy="961" rx="780" ry="805" fill="url(#dust)" />
+      <g id="stars" />
+      <text x="540" y="183" style="fill: #f4b77e; letter-spacing: 10px" font-size="28">SATURNO</text>
+      <text x="540" y="323" font-size="100" font-weight="bold">Os anéis</text>
+      <g transform="translate(540 964) rotate(-28)">
+        <g id="system">
+          <g id="bands" fill="none" />
+          <path d="M-20 -264 L720 -264 L720 264 L-20 264Z" fill="url(#shade)" transform="rotate(65)" />
+          <circle r="263" fill="url(#light)" />
+          <g clip-path="url(#disc)" id="clouds" fill="none" />
+          <g id="orbit">
+            <circle cy="-639" r="14" fill="#ffe2bc" />
+            <circle r="639" stroke="#eacaa9" stroke-width="1.5" stroke-dasharray="2 12" fill="none" />
+          </g>
+        </g>
+      </g>
+      <g id="mark" stroke="#ffe2b7" fill="none" stroke-width="2">
+        <path d="M850 1345v198l-105 105H340" />
+        <circle cx="850" cy="1345" r="14" />
+        <circle cx="850" cy="1345" r="4" fill="#fff3db" />
+      </g>
+      <text x="540" y="1750" font-size="62" style="font-family: Georgia, serif; font-style: italic">
+        Divisão de Cassini
+      </text>
+    </svg>
+    <script>
+      const el = (id) => document.getElementById(id)
+      let seed = 994
+      function rnd() {
+        return (seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296
+      }
+      for (let i = 0; i < 925; i++) {
+        const star = document.createElementNS('http://www.w3.org/2000/svg', 'circle')
+        star.setAttribute('cx', rnd() * 1080)
+        star.setAttribute('cy', rnd() * 1920)
+        star.setAttribute('r', 0.45 + 1.7 * rnd())
+        star.setAttribute('fill', '#b1d4f5')
+        star.setAttribute('opacity', 0.15 + 0.65 * rnd())
+        el('stars').append(star)
+      }
+      function ring(parent, r, weight, opacity, stroke) {
+        const circle = document.createElementNS('http://www.w3.org/2000/svg', 'circle')
+        circle.setAttribute('r', r)
+        circle.setAttribute('stroke-width', weight)
+        circle.setAttribute('stroke', stroke)
+        circle.setAttribute('opacity', opacity)
+        parent.append(circle)
+      }
+      for (let i = 326; i < 596; i += 1.28) {
+        const light =
+          i < 400 ? 0.27 : i < 510 ? 0.98 : i < 531 ? 0.064 : i < 575 ? 0.82 : i < 580 ? 0.11 : 0.64
+        ring(el('bands'), i, 1.35, (0.4 + 0.6 * rnd()) * light, 'url(#ice)')
+      }
+      ring(el('bands'), 611, 2, 0.78, '#ffe1a8')
+      for (let i = 12; i < 263; i += 2)
+        ring(el('clouds'), i, 2, 0.19 * rnd() + 0.03, i % 36 < 20 ? '#69492e' : '#fff5cf')
+      window.renderFrame = ({ time }) => {
+        el('orbit').setAttribute('transform', 'rotate(' + (time * 26 - 37) + ')')
+        const yScale = 0.9 + 0.05 * Math.sin(time * 0.8)
+        el('system').setAttribute('transform', 'scale(1 ' + yScale + ')')
+        const theta = 1.43
+        const x = 520 * Math.cos(theta),
+          y = 520 * Math.sin(theta) * yScale
+        const px = 540 + 0.882948 * x + 0.469472 * y,
+          py = 964 - 0.469472 * x + 0.882948 * y
+        el('mark').setAttribute('transform', 'translate(' + (px - 850) + ' ' + (py - 1345) + ')')
+        el('stars').setAttribute('transform', 'translate(' + time * 1.8 + ' ' + -time * 3 + ')')
+      }
+      window.renderFrame({ time: 0 })
+    </script>
+  </body>
+</html>

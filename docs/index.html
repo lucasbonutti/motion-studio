@@ -1,0 +1,220 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#090b10" />
+    <title>Motion Studio · Direct motion graphics on your Mac</title>
+    <meta
+      name="description"
+      content="Direct motion graphics with a coding agent. Scrub a live preview, draw on a frame and compare revisions on your Mac."
+    />
+    <meta property="og:title" content="Motion Studio" />
+    <meta
+      property="og:description"
+      content="You direct. AI animates. A local studio for motion graphics made with code."
+    />
+    <meta property="og:type" content="website" />
+    <meta property="og:image" content="https://lucasbonutti.github.io/motion-studio/assets/cover.png" />
+    <link rel="icon" href="assets/motion.svg" />
+    <link rel="preload" href="assets/inter.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="stylesheet" href="assets/site.css" />
+    <script src="assets/site.js" defer></script>
+  </head>
+  <body id="top">
+    <svg width="0" height="0" class="symbols" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
+      <symbol id="out" viewBox="0 0 24 24"><path d="M5 19 19 5M6 5h13v13" /></symbol>
+      <symbol id="arrow" viewBox="0 0 24 24"><path d="M4 12h16m-7-7 7 7-7 7" /></symbol>
+      <symbol id="copy" viewBox="0 0 24 24">
+        <rect x="8" y="8" width="13" height="13" rx="3" />
+        <path d="M15 5q0-2-2-2H5Q3 3 3 5v8q0 2 2 2" />
+      </symbol>
+      <symbol id="play" viewBox="0 0 24 24">
+        <path d="M6 4.5q0-2 2-1l13 7.5q1.8 1 0 2L8 20.5q-2 1-2-1Z" stroke="none" fill="currentColor" />
+      </symbol>
+      <symbol id="pause" viewBox="0 0 24 24"><path d="M8 5v14m8-14v14" stroke-width="5" /></symbol>
+      <symbol id="note" viewBox="0 0 24 24">
+        <path d="M3 18V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v11a2 2 0 0 1-2 2H9l-6 4z" />
+        <path d="M8 8h8M8 13h5" />
+      </symbol>
+      <symbol id="expand" viewBox="0 0 24 24"><path d="M15 3h6v6M3 15v6h6M13 11l8-8M3 21l8-8" /></symbol>
+      <symbol id="close" viewBox="0 0 24 24"><path d="m5 5 14 14M19 5 5 19" /></symbol>
+    </svg>
+    <header class="wrap topbar">
+      <a class="brand" href="#top"
+        ><img src="assets/motion.svg" alt="" width="32" height="28" />Motion Studio</a
+      >
+      <nav>
+        <a class="jump" href="#tour" data-pt="O editor">The editor</a>
+        <a class="jump" href="#install" data-pt="Instalação">Install</a>
+        <div class="languages" role="group" aria-label="Language / Idioma">
+          <button type="button" lang="en" aria-pressed="true" data-lang="en">EN</button>
+          <button type="button" lang="pt-BR" aria-pressed="false" data-lang="pt-BR">PT-BR</button>
+        </div>
+        <a class="repo" href="https://github.com/lucasbonutti/motion-studio"
+          >GitHub <svg><use href="#out" /></svg
+        ></a>
+      </nav>
+    </header>
+    <main>
+      <section class="hero wrap" aria-labelledby="headline">
+        <div class="intro">
+          <p class="eyebrow">
+            <i></i><span data-pt="Motion graphics com código">Motion graphics with code</span>
+          </p>
+          <h1 id="headline">
+            <span data-pt="Você dirige.">You direct.</span><br /><span data-pt="A IA anima."
+              >AI animates.</span
+            >
+          </h1>
+          <p
+            class="lead"
+            data-pt="Veja a cena no navegador, marque o quadro exato e leve a correção ao seu agente de código. Os arquivos ficam no seu Mac."
+          >
+            Preview a scene in your browser, mark the exact frame and send the change to your coding
+            agent. The files stay on your Mac.
+          </p>
+          <div class="cta">
+            <a class="primary" href="#install"
+              ><span data-pt="Instalar no Mac">Get started on Mac</span> <svg><use href="#arrow" /></svg
+            ></a>
+            <a class="secondary" href="#tour" data-pt="Conhecer o editor">Explore the editor</a>
+          </div>
+        </div>
+        <div class="example" aria-label="Saturn" data-aria-pt="Saturno" role="group">
+          <div id="stage" class="stage">
+            <canvas id="stars" aria-hidden="true"></canvas>
+            <div class="planet" aria-hidden="true">
+              <img
+                class="sphere"
+                src="assets/saturn.webp"
+                fetchpriority="high"
+                alt=""
+                width="2600"
+                height="1252"
+              />
+              <div class="sun"></div>
+            </div>
+            <img class="moon" width="270" height="270" src="assets/moon.webp" alt="" />
+            <svg class="pointer" viewBox="0 0 640 500" aria-hidden="true">
+              <path d="M398 357 439 394H478" />
+              <ellipse cx="390" cy="341" rx="46" ry="18" transform="rotate(-25 390 341)" />
+            </svg>
+            <div class="callout">
+              <div>
+                <svg><use href="#note" /></svg><span data-pt="Nota de direção">Director’s note</span
+                ><span>00:03:12</span>
+              </div>
+              <p data-pt="Clareie um pouco a borda desse anel.">Bring out the light on this ring.</p>
+            </div>
+          </div>
+          <div class="transport">
+            <button id="playback" aria-label="Play" data-aria-pt="Reproduzir">
+              <svg><use href="#play" /></svg>
+            </button>
+            <div class="scrub">
+              <div class="ruler" aria-hidden="true"></div>
+              <input
+                type="range"
+                id="frame"
+                value="102"
+                min="0"
+                max="239"
+                step="1"
+                aria-label="Frame at 30 fps"
+                data-aria-pt="Quadro a 30 fps"
+              />
+              <button id="cue" aria-label="Jump to note" data-aria-pt="Voltar à nota"></button>
+            </div>
+            <output id="time" for="frame" aria-live="off">00:03:12</output>
+          </div>
+        </div>
+      </section>
+      <section class="wrap tour" id="tour" aria-labelledby="tour-title">
+        <p class="eyebrow"><i></i><span data-pt="Por dentro do editor">Inside the editor</span></p>
+        <h2 id="tour-title" data-pt="Uma cena, três decisões.">One scene, three decisions.</h2>
+        <div class="steps" aria-label="Workflow" data-aria-pt="Fluxo de trabalho" role="group">
+          <button aria-pressed="false" aria-controls="screen" data-shot="storyboard">
+            <span class="num">01</span><strong data-pt="Escolha o visual">Choose the look</strong>
+            <span data-pt="Comente as imagens do storyboard. A animação começa depois da sua aprovação."
+              >Mark up the storyboard. Approve the direction before the agent animates it.</span
+            >
+          </button>
+          <button aria-pressed="true" aria-controls="screen" data-shot="editor">
+            <span class="num">02</span><strong data-pt="Aponte a mudança">Point to the change</strong>
+            <span
+              data-pt="Circule um detalhe. Copie o pedido com a captura, o instante e a sua nota para o chat."
+              >Circle a detail. Copy the annotated frame, timecode and note into your agent’s chat.</span
+            >
+          </button>
+          <button aria-pressed="false" aria-controls="screen" data-shot="compare">
+            <span class="num">03</span><strong data-pt="Compare as versões">Compare revisions</strong>
+            <span
+              data-pt="Confira o mesmo instante nas duas versões. Aprove a mudança ou peça outro ajuste."
+              >Check both versions at the same instant. Approve the change or ask for another pass.</span
+            >
+          </button>
+        </div>
+        <button
+          class="screen"
+          id="screen"
+          aria-label="Enlarge the editor screenshot"
+          data-aria-pt="Ampliar a captura do editor"
+        >
+          <img src="assets/editor.png" width="1440" height="900" alt="Editor" loading="lazy" />
+          <span
+            ><svg><use href="#expand" /></svg
+          ></span>
+        </button>
+        <p class="caption" data-pt="Demonstração de Saturno · A interface do app está em português.">
+          Saturn demo · The app interface is in Brazilian Portuguese.
+        </p>
+      </section>
+      <section id="install" class="wrap install" aria-labelledby="setup-title">
+        <div>
+          <p class="eyebrow"><i></i><span data-pt="Instalação local">Local setup</span></p>
+          <h2 id="setup-title" data-pt="Abra o estúdio.">Open the studio.</h2>
+          <p
+            data-pt="No Mac, use Git, Node.js 22.13 ou mais recente, npm, FFmpeg com FFprobe e Google Chrome. O Whisper é opcional para sincronizar falas."
+          >
+            On your Mac, use Git, Node.js 22.13 or newer, npm, FFmpeg with FFprobe and Google Chrome.
+            Whisper is optional for word timings.
+          </p>
+        </div>
+        <div>
+          <div class="terminal">
+            <div>
+              <span>Terminal</span
+              ><button id="copy-button">
+                <svg><use href="#copy" /></svg><span data-pt="Copiar">Copy</span>
+              </button>
+            </div>
+            <pre><code id="commands">git clone https://github.com/lucasbonutti/motion-studio.git
+cd motion-studio
+npm ci
+npm run build
+npm start</code></pre>
+          </div>
+          <p class="local">
+            <span data-pt="Com o servidor rodando, ">With the server running, </span
+            ><a href="http://127.0.0.1:4317/#/editor" data-pt="abra a demonstração de Saturno"
+              >open the Saturn demo</a
+            >.
+          </p>
+        </div>
+      </section>
+    </main>
+    <footer class="wrap">
+      <a class="brand" href="#top"
+        ><img src="assets/motion.svg" alt="" width="25" height="22" />Motion Studio</a
+      ><a href="https://github.com/lucasbonutti/motion-studio" data-doc
+        ><span data-pt="Documentação">Documentation</span><svg><use href="#out" /></svg
+      ></a>
+    </footer>
+    <dialog id="zoom">
+      <button aria-label="Close" data-aria-pt="Fechar">
+        <svg><use href="#close" /></svg></button
+      ><img alt="" />
+    </dialog>
+  </body>
+</html>

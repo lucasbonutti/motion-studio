@@ -1,0 +1,115 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { once } from 'node:events'
+import { mkdtemp, readFile, rm } from 'node:fs/promises'
+import { request } from 'node:http'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { studio } from '../server/start.mjs'
+
+test('Motion Studio no servidor HTTP local', async (t) => {
+  const root = await mkdtemp(join(tmpdir(), 'motion-http-'))
+  const channelsPath = join(root, 'Canais')
+  const server = studio({ channelsPath, refsPath: join(root, 'Refs'), cachePath: join(root, 'cache') })
+  t.after(async () => {
+    if (server.listening) await new Promise((done) => server.close(done))
+    await rm(root, { recursive: true, force: true })
+  })
+  try {
+    await once(server.listen(0, '127.0.0.1'), 'listening')
+  } catch (error) {
+    if (error.code === 'EPERM') return t.skip('Sandbox sem permissão para escutar na interface local.')
+    throw error
+  }
+  const port = server.address().port
+  const origin = 'http://127.0.0.1:' + port
+  const json = { origin, 'content-type': 'application/json; charset=utf-8' }
+  async function send(path, { method = 'GET', headers = {}, body, status = 200 } = {}) {
+    const req = request({ host: '127.0.0.1', port, path, method, headers, agent: false })
+    const response = once(req, 'response')
+    req.end(JSON.stringify(body))
+    const [res] = await response
+    const chunks = []
+    for await (const chunk of res) chunks.push(chunk)
+    const text = Buffer.concat(chunks).toString()
+    assert.equal(res.statusCode, status, method + ' ' + path + ' ' + text.slice(0, 200))
+    assert.match(res.headers['content-type'], /^application\/json/)
+    const data = JSON.parse(text)
+    if (status >= 400) assert.ok(data.error)
+    return { data, headers: res.headers }
+  }
+
+  await t.test('status do estúdio e cabeçalhos locais', async () => {
+    const { data, headers } = await send('/api/status')
+    assert.equal(data.app, 'motion-studio-local')
+    assert.equal(data.channelsPath, channelsPath)
+    assert.equal(headers['cache-control'], 'no-store')
+    assert.equal(headers['cross-origin-resource-policy'], 'same-origin')
+    assert.equal(headers['x-content-type-options'], 'nosniff')
+    assert.equal(headers['access-control-allow-origin'], undefined)
+    await send('/api/status', { headers: { host: 'localhost:' + port } })
+  })
+
+  await t.test(
+    'host, origem e formato da requisição são conferidos antes de alterar dados',
+    async () => {
+      await send('/api/status', { headers: { host: 'example.invalid:' + port }, status: 403 })
+      await send('/api/channels', {
+        headers: { 'sec-fetch-site': 'cross-site', 'sec-fetch-mode': 'cors' },
+        status: 403,
+      })
+      for (const headers of [
+        { 'content-type': 'application/json' },
+        { ...json, origin: 'https://example.invalid' },
+        { ...json, origin: 'http://localhost:' + port },
+        { ...json, 'content-type': 'text/plain' },
+      ]) {
+        await send('/api/channels', { method: 'POST', headers, body: { name: 'Inválido' }, status: 403 })
+      }
+      await send('/api/channels', { method: 'DELETE', headers: json, status: 405 })
+      assert.deepEqual((await send('/api/channels')).data, [])
+    },
+  )
+
+  await t.test('canal e vídeo por HTTP, persistência no disco e metadados privados', async () => {
+    const { data: channel } = await send('/api/channels', {
+      method: 'POST',
+      headers: json,
+      body: { name: 'Mecânica' },
+      status: 201,
+    })
+    const videos = '/api/channels/' + channel.id + '/videos'
+    const { data: video } = await send(videos, {
+      method: 'POST',
+      headers: json,
+      body: { title: 'Relógio' },
+      status: 201,
+    })
+    await send(videos + '/' + video.id, {
+      method: 'PATCH',
+      headers: json,
+      body: { status: 'Em revisão' },
+    })
+    const { data: channels } = await send('/api/channels')
+    assert.equal(channels.length, 1)
+    assert.equal(channels[0].name, 'Mecânica')
+    assert.equal(channels[0].videos[0].id, video.id)
+    assert.equal(channels[0].videos[0].status, 'Em revisão')
+    const saved = JSON.parse(await readFile(join(channelsPath, video.path, 'video.json'), 'utf8'))
+    assert.equal(saved.status, 'Em revisão')
+    for (const path of [
+      '/Canais/' + video.path + '/video.json',
+      '/server/start.mjs',
+      '/package.json',
+      '/.studio/config.json',
+    ]) {
+      await send(path, { status: 404 })
+    }
+  })
+
+  await t.test('biblioteca independente e somente leitura', async () => {
+    assert.deepEqual((await send('/api/library')).data.references, [])
+    await send('/api/library', { method: 'POST', headers: json, body: {}, status: 405 })
+    await send('/api/compat/TT-001.mp4', { status: 404 })
+  })
+})
