@@ -62,14 +62,14 @@ try {
   await page.getByRole('heading', { name: 'O tempo e o espaço' }).waitFor()
   await page.locator('textarea[aria-label="Roteiro"]').waitFor()
   await button('Editar dados do vídeo').click()
-  await page.locator('select[name=status]').selectOption('Em revisão')
+  await page.locator('select[name=status]').selectOption('review')
   await button('Salvar alterações').click()
   const stage = page.getByLabel('Etapa', { exact: true })
-  await page.waitForFunction(() => document.querySelector('.stage-select')?.value === 'Em revisão')
+  await page.waitForFunction(() => document.querySelector('.stage-select')?.value === 'review')
   await page.reload()
-  await page.waitForFunction(() => document.querySelector('.stage-select')?.value === 'Em revisão')
-  await stage.selectOption('Concluído')
-  await page.waitForFunction(() => document.querySelector('.stage-select')?.value === 'Concluído')
+  await page.waitForFunction(() => document.querySelector('.stage-select')?.value === 'review')
+  await stage.selectOption('completed')
+  await page.waitForFunction(() => document.querySelector('.stage-select')?.value === 'completed')
   for (const action of ['Arquivar', 'Restaurar']) {
     await button('Editar dados do vídeo').click()
     await button(action).click()
@@ -155,7 +155,7 @@ try {
   await page.getByRole('heading', { name: 'Vídeo em outro canal' }).waitFor()
   assert.equal(
     await page.getByRole('link', { name: 'Voltar' }).getAttribute('href'),
-    '#/canais/' + selectedChannel,
+    '#/channels/' + selectedChannel,
   )
   await playbackTest(page, tmp)
   assert.deepEqual(errors, [])
@@ -171,7 +171,7 @@ try {
 async function playbackTest(page, root) {
   const refs = join(root, 'test-refs')
   await mkdir(join(refs, 'X'), { recursive: true })
-  const file = 'X/controle.mp4'
+  const file = 'X/sample.mp4'
   execFileSync('ffmpeg', [
     '-loglevel',
     'error',
@@ -187,29 +187,29 @@ async function playbackTest(page, root) {
     join(refs, file),
   ])
   await writeFile(
-    join(refs, 'catalogo.json'),
+    join(refs, 'catalog.json'),
     JSON.stringify([
       {
         id: 'X-001',
-        arquivo: file,
-        plataforma: 'X',
-        assunto: 'Teste de reprodução',
-        duracao_s: 2,
-        largura: 108,
-        altura: 192,
-        autor: 'Teste',
+        file: file,
+        platform: 'X',
+        title: 'Teste de reprodução',
+        duration: 2,
+        width: 108,
+        height: 192,
+        author: 'Teste',
       },
     ]),
   )
   const local = studio({
-    channelsPath: join(root, 'vazio'),
+    channelsPath: join(root, 'empty'),
     refsPath: refs,
     cachePath: join(root, 'compat'),
   })
   local.listen(0, '127.0.0.1')
   try {
     await once(local, 'listening')
-    await page.goto('http://127.0.0.1:' + local.address().port + '/#/referencias')
+    await page.goto('http://127.0.0.1:' + local.address().port + '/#/references')
     await page.locator('.ref-main').click()
     for (const mode of ['original', 'compatível']) {
       if (mode === 'compatível') await page.getByText('Usar versão compatível').click()

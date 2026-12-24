@@ -128,11 +128,11 @@ function QuickSearch() {
   if (!q.trim()) {
     rows.push(
       { name: 'Novo canal', label: 'Criar', icon: Plus, action: () => open({ kind: 'channel' }) },
-      { name: 'Vídeos', label: 'Ir para', icon: Video, action: go('#/inicio') },
-      { name: 'Canais', label: 'Ir para', icon: Folders, action: go('#/canais') },
+      { name: 'Vídeos', label: 'Ir para', icon: Video, action: go('#/home') },
+      { name: 'Canais', label: 'Ir para', icon: Folders, action: go('#/channels') },
       { name: 'Demonstração do editor', label: 'Ir para', icon: Clapperboard, action: go('#/editor') },
-      { name: 'Referências', label: 'Ir para', icon: Film, action: go('#/referencias') },
-      { name: 'Técnicas', label: 'Ir para', icon: Layers3, action: go('#/tecnicas') },
+      { name: 'Referências', label: 'Ir para', icon: Film, action: go('#/references') },
+      { name: 'Técnicas', label: 'Ir para', icon: Layers3, action: go('#/techniques') },
     )
   } else {
     for (const c of channels) {
@@ -225,7 +225,7 @@ function Settings() {
         <div>
           <h3>Biblioteca de referências</h3>
           <p>
-            Os arquivos da pasta Refs são somente para leitura. Nenhuma referência é anexada
+            Os arquivos da pasta references são somente para leitura. Nenhuma referência é anexada
             automaticamente a um canal.
           </p>
           <button
@@ -249,13 +249,26 @@ function Settings() {
 }
 const sections: Record<string, string> = {
   editor: 'Editor',
-  inicio: 'Vídeos',
-  canais: 'Canais',
-  referencias: 'Referências',
-  tecnicas: 'Técnicas',
-  favoritos: 'Favoritos',
+  home: 'Vídeos',
+  channels: 'Canais',
+  references: 'Referências',
+  techniques: 'Técnicas',
+  favorites: 'Favoritos',
 }
-const currentRoute = () => location.hash.slice(2) || 'inicio'
+// Keep existing links and saved tabs usable after the URL change.
+const legacySections = new Map(
+  Object.entries({
+    inicio: 'home',
+    canais: 'channels',
+    referencias: 'references',
+    tecnicas: 'techniques',
+    favoritos: 'favorites',
+  }),
+)
+const currentRoute = () => {
+  const [section, ...rest] = location.hash.slice(2).split('/')
+  return [legacySections.get(section) ?? (section || 'home'), ...rest].join('/')
+}
 function Shell() {
   const { channels, open, warning } = useStudio()
   const [mobile, showMobile] = useState(false)
@@ -293,29 +306,29 @@ function Shell() {
     )
   }
   let content: ReactNode
-  if ((page === 'editor' || (page === 'canais' && vid)) && (!cid || (c && v)))
+  if ((page === 'editor' || (page === 'channels' && vid)) && (!cid || (c && v)))
     return (
       <ReviewEditor key={cid + '/' + vid + '/' + (extra ?? '')} channel={c} video={v} open={extra} />
     )
   if (page === 'editor')
     content = (
       <Empty title="Vídeo indisponível" text="Escolha um vídeo na página de canais.">
-        <a href="#/canais" className="btn">
+        <a href="#/channels" className="btn">
           Ver canais
         </a>
       </Empty>
     )
-  if (page === 'inicio') content = <Home />
-  if (page === 'canais' && !cid) content = <Channels />
-  if (page === 'canais' && c && !vid) content = <ChannelPage channel={c} />
-  if (page === 'referencias' || page === 'favoritos')
-    content = <References saved={page === 'favoritos'} />
-  if (page === 'tecnicas') content = <Techniques />
+  if (page === 'home') content = <Home />
+  if (page === 'channels' && !cid) content = <Channels />
+  if (page === 'channels' && c && !vid) content = <ChannelPage channel={c} />
+  if (page === 'references' || page === 'favorites')
+    content = <References saved={page === 'favorites'} />
+  if (page === 'techniques') content = <Techniques />
   return (
     <div className={'workspace' + (mobile ? ' menu-open' : '')}>
       <header className="sidebar">
         <div className="brand-row">
-          <a className="brand" href="#/inicio" aria-label="Motion Studio">
+          <a className="brand" href="#/home" aria-label="Motion Studio">
             <img src="/motion.svg" alt="" width="20" height="20" />
             <span>Motion Studio</span>
           </a>
@@ -339,12 +352,12 @@ function Shell() {
             <kbd>⌘K</kbd>
           </button>
           <nav aria-label="Navegação" onClick={() => showMobile(false)}>
-            {nav('inicio', Clapperboard)}
-            {nav('referencias', Film)}
-            {nav('tecnicas', Layers3)}
-            {nav('favoritos', Bookmark)}
+            {nav('home', Clapperboard)}
+            {nav('references', Film)}
+            {nav('techniques', Layers3)}
+            {nav('favorites', Bookmark)}
             <div className="side-title">
-              <a href="#/canais" aria-current={page === 'canais' && !cid ? 'page' : undefined}>
+              <a href="#/channels" aria-current={page === 'channels' && !cid ? 'page' : undefined}>
                 Canais
               </a>
               <button
@@ -360,7 +373,7 @@ function Shell() {
               <a
                 key={item.id}
                 href={channelUrl(item)}
-                aria-current={page === 'canais' && cid === item.id ? 'page' : undefined}
+                aria-current={page === 'channels' && cid === item.id ? 'page' : undefined}
               >
                 <i className="channel-dot" style={{ background: item.color }} />
                 <span>{item.name}</span>
@@ -393,7 +406,7 @@ function Shell() {
               icon={<CircleHelp />}
               text="Confira o endereço ou volte à página inicial."
             >
-              <a className="btn" href="#/inicio">
+              <a className="btn" href="#/home">
                 Voltar ao início
               </a>
             </Empty>

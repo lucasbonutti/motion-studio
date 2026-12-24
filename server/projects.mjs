@@ -5,16 +5,25 @@ import { join, relative, resolve } from 'node:path'
 import { prepareChannelSkill } from './production.mjs'
 
 const channel = {
-  file: 'canal.json',
+  file: 'channel.json',
   label: 'name',
   defaults: { description: '', language: 'Português', color: '#8b5cf6', archived: false },
 }
 const video = {
   file: 'video.json',
   label: 'title',
-  defaults: { description: '', status: 'Rascunho', format: '9:16', duration: 70, archived: false },
+  defaults: { description: '', status: 'draft', format: '9:16', duration: 70, archived: false },
 }
-const folderName = /^[a-z0-9-]+--([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/
+export const folderName = /^[a-z0-9-]+--([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/
+export const legacyStatuses = new Map(
+  Object.entries({
+    Rascunho: 'draft',
+    Storyboard: 'storyboard',
+    'Em produção': 'production',
+    'Em revisão': 'review',
+    Concluído: 'completed',
+  }),
+)
 const limit = 65536
 
 function fail(statusCode, message) {
@@ -53,7 +62,7 @@ function validate(type, input) {
     fail(400, 'Valor de arquivamento inválido.')
   if (
     'status' in fields &&
-    !['Rascunho', 'Storyboard', 'Em produção', 'Em revisão', 'Concluído'].includes(fields.status)
+    !['draft', 'storyboard', 'production', 'review', 'completed'].includes(fields.status)
   ) {
     fail(400, 'Status de vídeo inválido.')
   }
@@ -126,6 +135,7 @@ async function readRecord(type, { dir, id }) {
     ) {
       throw new Error('Invalid record')
     }
+    if (type === video) fields.status = legacyStatuses.get(fields.status) ?? fields.status
     return { id, createdAt, updatedAt, ...validate(type, fields) }
   } catch {
     fail(409, `Verifique o arquivo ${type.file} do registro ${id}. Nenhum dado foi sobrescrito.`)
@@ -152,6 +162,8 @@ async function save(dir, type, record) {
   }
 }
 
+export const videoFolders = ['assets', 'storyboard', 'preview', 'review', 'versions', 'exports']
+
 async function create(parent, type, fields) {
   const id = randomUUID()
   const now = new Date().toISOString()
@@ -162,12 +174,13 @@ async function create(parent, type, fields) {
       .replace(/\p{M}/gu, '')
       .replace(/[^a-z0-9]+/g, '-')
       .slice(0, 54)
-      .replace(/^-|-$/g, '') || (type === channel ? 'canal' : 'video')
+      .replace(/^-|-$/g, '') || (type === channel ? 'channel' : 'video')
   const dir = join(parent, `${slug}--${id}`)
   // Publish a new folder only when all its required files exist.
-  const staging = await mkdtemp(join(parent, '.novo-'))
+  const staging = await mkdtemp(join(parent, '.new-'))
   try {
-    await mkdir(join(staging, type === channel ? 'videos' : 'preview'))
+    const folders = type === channel ? ['videos'] : videoFolders
+    for (const folder of folders) await mkdir(join(staging, folder))
     await save(staging, type, { id, ...type.defaults, ...fields, createdAt: now, updatedAt: now })
     if (type === channel) await prepareChannelSkill(staging, id)
     await rename(staging, dir)
@@ -248,7 +261,7 @@ export function createProjects(baseDir) {
         respond(res, id ? 200 : 201, await task)
       }
     } catch (error) {
-      if (!error.statusCode) console.error('Canais:', error)
+      if (!error.statusCode) console.error('Channels:', error)
       respond(res, error.statusCode || 500, {
         error: error.statusCode
           ? error.message

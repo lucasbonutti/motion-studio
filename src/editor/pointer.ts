@@ -3,7 +3,7 @@ import { api } from '../model'
 import type { Reviews } from './Notes'
 import type { Transport } from './playback'
 
-// Leaves what is on screen in revisao/agora.json, so "change this one" works in the chat.
+// Leaves what is on screen in review/current.json, so "change this one" works in the chat.
 export function usePointer(id: string, t: Transport, r: Reviews, enabled: boolean) {
   const { frame, fps, scene, src, revision } = r.here
   const mark = r.inspection.mark

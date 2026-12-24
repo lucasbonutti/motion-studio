@@ -36,7 +36,7 @@ function cacheName(id, info) {
 async function convert(id, source, target) {
   await ensureDirectory(dirname(target))
   if ((await inspect(target))?.isFile()) return
-  const work = await mkdtemp(join(dirname(target), '.gerando-'))
+  const work = await mkdtemp(join(dirname(target), '.generating-'))
   const output = join(work, 'preview.mp4')
   let input
   try {

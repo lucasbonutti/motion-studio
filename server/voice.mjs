@@ -7,7 +7,7 @@ import { projectPreview, isNarrationName } from './preview.mjs'
 
 const maxBytes = 200 * 1024 * 1024
 const formats = new Set(['wav', 'mp3', 'm4a', 'ogg'])
-const existing = 'Já existe uma narração. Confira os arquivos na pasta preview antes de adicionar outra.'
+const existing = 'Já existe uma narração. Confira a pasta do vídeo e preview/ antes de adicionar outra.'
 const invalid = 'Escolha um arquivo de áudio válido em WAV, MP3, M4A ou OGG.'
 const tooLarge = 'O tamanho máximo da narração é 200 MB.'
 
@@ -24,7 +24,8 @@ async function ensureDir(path) {
 async function ensureFree(dir) {
   await ensureDir(dir)
   const entries = await readdir(dir)
-  if (entries.some(isNarrationName)) fail(409, existing)
+  if (entries.some(isNarrationName) || (await readdir(dirname(dir))).some(isNarrationName))
+    fail(409, existing)
   const name = entries.find((entry) => entry.toLowerCase() === 'manifest.json')
   if (!name) return
   const path = join(dir, name)
@@ -132,7 +133,7 @@ export function createVoice(channelsPath, probe = probeAudio) {
         if (error.code !== 'EEXIST') throw error
       })
       await ensureFree(dir)
-      const tmp = join(video, '.narracao-' + randomUUID())
+      const tmp = join(video, '.narration-' + randomUUID())
       const handle = await open(tmp, 'wx', 0o600)
       try {
         try {
@@ -146,9 +147,9 @@ export function createVoice(channelsPath, probe = probeAudio) {
         if ((await projectPreview(root, match[1], match[2])) !== dir)
           fail(409, 'A pasta do vídeo mudou. Tente novamente.')
         await ensureFree(dir)
-        const file = 'narracao.' + ext
+        const file = 'narration.' + ext
         // Publish atomically only if the name is still unoccupied.
-        await link(tmp, join(dir, file)).catch((error) => {
+        await link(tmp, join(video, file)).catch((error) => {
           if (error.code === 'EEXIST') fail(409, existing)
           throw error
         })

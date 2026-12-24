@@ -5,8 +5,7 @@ import { extname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { projectFolder } from './preview.mjs'
 
-const starterPath = fileURLToPath(new URL('../skills/novo-canal/SKILL.md', import.meta.url))
-const previewGuide = fileURLToPath(new URL('../docs/previa.md', import.meta.url))
+const starterPath = fileURLToPath(new URL('../skills/create-channel/SKILL.md', import.meta.url))
 const imageTypes = {
   '.png': 'image/png',
   '.jpg': 'image/jpeg',
@@ -68,32 +67,25 @@ async function replace(path, value, original) {
   }
 }
 
-function header(id) {
-  return (
-    '---\nname: identidade\ndescription: Identidade visual aprovada para produzir vídeos do canal ' +
-    id +
-    ' no Motion Studio.\n---\n\n'
-  )
+export function channelHeader(id) {
+  return `---\nname: channel-${id}\ndescription: Apply the approved visual identity when creating or revising a video for this channel.\n---\n\n`
 }
 
 // This is also used before publishing a new channel. A pre-existing skill is never replaced.
 export async function prepareChannelSkill(dir, id) {
-  const folder = join(dir, 'identidade')
-  await directory(folder, true)
-  const path = join(folder, 'SKILL.md')
-  await writeFile(path, header(id), { flag: 'wx', mode: 0o600 }).catch((e) => {
+  const path = join(dir, 'SKILL.md')
+  await writeFile(path, channelHeader(id), { flag: 'wx', mode: 0o600 }).catch((e) => {
     if (e.code !== 'EEXIST') throw e
   })
 }
 
 async function identity(dir, id) {
-  const folder = join(dir, 'identidade')
-  const path = join(folder, 'SKILL.md')
-  const original = (await directory(folder)) ? await readText(path) : null
+  const path = join(dir, 'SKILL.md')
+  const original = await readText(path)
   const front = original?.match(/^\uFEFF?---\r?\n[\s\S]*?\r?\n---(?:\r?\n|$)/)?.[0]
   return {
     original,
-    prefix: front ? front + '\n' : header(id),
+    prefix: front ? front + '\n' : channelHeader(id),
     data: {
       starterPath,
       skillPath: path,
@@ -188,15 +180,14 @@ async function project(dir, url, input, res, channel, video, image) {
   if (!target) {
     if (input?.action === 'identity') {
       const text = saveText(input, skill.data.version)
-      await directory(join(owner, 'identidade'), true)
       await replace(skill.data.skillPath, skill.prefix + text + '\n', skill.original)
       skill = await identity(owner, channel)
     } else if (input && input.action !== 'prepare') fail(400, 'Escolha uma ação de canal.')
     return skill.data
   }
   const folder = join(target, 'storyboard')
-  const scriptPath = join(target, 'roteiro.txt')
-  const receipt = join(target, 'storyboard-aprovacao.json')
+  const scriptPath = join(target, 'script.txt')
+  const receipt = join(target, 'storyboard-approval.json')
   const board = await scan(folder)
   let script = await readText(scriptPath)
   const raw = await readText(receipt)
@@ -231,7 +222,6 @@ async function project(dir, url, input, res, channel, video, image) {
     skillPath: skill.data.skillPath,
     hasIdentity: !!skill.data.identity,
     workspace: target,
-    previewGuide,
     folder,
     script: script ?? '',
     scriptVersion: script === null ? null : hash(script),

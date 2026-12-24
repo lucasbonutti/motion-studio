@@ -1,7 +1,11 @@
 .DS_Store
 node_modules/
 dist/
-Canais/
-Refs/
 .studio/
 *.log
+
+# Personal footage and local projects (including pre-migration folders).
+/Canais/
+/Refs/
+/references/
+/channels/

@@ -26,6 +26,7 @@ import {
   api,
   channelUrl,
   statuses,
+  statusLabels,
   useLocal,
   useStudio,
   videoUrl,
@@ -196,7 +197,7 @@ export function ReviewEditor({ channel, video, open }: Page) {
   const demo = !video || !channel
   const id = demo ? 'demo' : channel.id + '/' + video.id
   const path = demo
-    ? channelsPath.replace(/Canais$/, 'demo')
+    ? channelsPath.replace(/channels$/, 'demo')
     : channelsPath + '/' + video.path + '/preview'
   const title = video?.title ?? 'Saturno'
   const format = video?.format ?? '9:16'
@@ -510,7 +511,7 @@ export function ReviewEditor({ channel, video, open }: Page) {
       <header className="review-bar">
         <a
           className="square"
-          href={channel ? channelUrl(channel) : '#/inicio'}
+          href={channel ? channelUrl(channel) : '#/home'}
           aria-label="Voltar"
           title={channel ? 'Voltar para ' + channel.name : 'Voltar'}
         >
@@ -558,7 +559,9 @@ export function ReviewEditor({ channel, video, open }: Page) {
             onChange={(e) => void setStatus(e.target.value)}
           >
             {statuses.map((s) => (
-              <option key={s}>{s}</option>
+              <option key={s} value={s}>
+                {statusLabels[s]}
+              </option>
             ))}
           </select>
         )}

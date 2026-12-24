@@ -24,7 +24,7 @@ npm run build
 npm start
 ```
 
-Open the **[Saturn demo](http://127.0.0.1:4317/#/editor)** or the [studio](http://127.0.0.1:4317/). The app interface is in Brazilian Portuguese. On subsequent launches, double-click `Abrir Motion Studio.command` in Finder. Keep the terminal open while working. Press Control+C to stop the server.
+Open the **[Saturn demo](http://127.0.0.1:4317/#/editor)** or the [studio](http://127.0.0.1:4317/). The app interface is in Brazilian Portuguese. On subsequent launches, double-click `Open Motion Studio.command` in Finder. Keep the terminal open while working. Press Control+C to stop the server.
 
 ## A first review
 
@@ -38,7 +38,7 @@ Open the **[Saturn demo](http://127.0.0.1:4317/#/editor)** or the [studio](http:
 
 ## Bring your own renderer
 
-Start with a single `preview/video.mp4`. For a live scene, save `preview/index.html` or an ES module such as `preview/cena.js`. Add `preview/manifest.json` to sequence shots and audio. The included [Saturn project](demo/) mixes JavaScript and HTML in one timeline.
+Start with a single `preview/video.mp4`. For a live scene, save `preview/index.html` or an ES module such as `preview/scene.js`. Add `preview/manifest.json` to sequence shots and audio. The included [Saturn project](demo/) mixes JavaScript and HTML in one timeline.
 
 | Shortcut | Action |
 | --- | --- |
@@ -50,7 +50,9 @@ Start with a single `preview/video.mp4`. For a live scene, save `preview/index.h
 
 ## Local files
 
-The app listens on `127.0.0.1`. Your channels, footage, notes and exports live under `Canais/`. Optional reference material lives under `Refs/`. Both folders and the `.studio/` cache are ignored by Git. Back up your source files separately. A saved preview only contains the files inside `preview/`.
+The app listens on `127.0.0.1`. Git ignores `channels/`, `references/` and the `.studio/` cache. Each channel has one `SKILL.md` for its identity. A version saves the preview and its narration. Back up your source files separately.
+
+Upgrading an older installation? Stop the local server and back up `Canais/` and `Refs/`. Check the plan with `npm run migrate -- --dry-run`, then run `npm run migrate` before restarting.
 
 The studio has no built-in AI client. Your chosen coding agent runs separately. Reference clips and previous productions only enter the creative brief when you choose to share them.
 
@@ -60,4 +62,4 @@ Use `npm run dev` for a watched build. Refresh the browser after client changes 
 
 After a build, run `npm run test:editor`, `npm run test:direction`, `npm run test:storyboard` and `npm run test:production`. These use temporary projects. The separate `npm run test:ui` suite also requires a populated local reference catalog.
 
-**Technical guides in Portuguese** · [Channel setup and storyboard](docs/producao.md) · [Live preview API](docs/previa.md) · [Direction and export](docs/direcao.md)
+**Technical guides in Portuguese** · [Channel setup and storyboard](docs/production.md) · [Live preview API](docs/preview.md) · [Direction and export](docs/direction.md)

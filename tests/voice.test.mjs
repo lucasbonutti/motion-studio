@@ -11,10 +11,10 @@ import { createPreview } from '../server/preview.mjs'
 async function setup(t, probe = async () => 70.12) {
   const root = await mkdtemp(join(tmpdir(), 'studio-voice-'))
   t.after(() => rm(root, { recursive: true, force: true }))
-  const channelsPath = join(root, 'Canais')
+  const channelsPath = join(root, 'channels')
   const channel = randomUUID(),
     video = randomUUID()
-  const dir = join(channelsPath, 'canal--' + channel, 'videos', 'video--' + video)
+  const dir = join(channelsPath, 'channel--' + channel, 'videos', 'video--' + video)
   const preview = join(dir, 'preview')
   await mkdir(dir, { recursive: true })
   const route = channel + '/' + video
@@ -73,14 +73,14 @@ test('a narração é publicada inteira e detectada pela prévia sem modificar o
   const config = '{"fps":24,"scenes":[]}'
   await writeFile(join(preview, 'manifest.json'), config)
   const before = await readManifest()
-  assert.deepEqual(await request({ ext: 'm4a' }), { file: 'narracao.m4a', duration: 75.125 })
+  assert.deepEqual(await request({ ext: 'm4a' }), { file: 'narration.m4a', duration: 75.125 })
   const after = await readManifest()
   assert.notEqual(after.revision, before.revision)
-  assert.equal(after.narration, 'narracao.m4a')
+  assert.equal(after.narration, 'narration.m4a')
   assert.equal(await readFile(join(preview, 'manifest.json'), 'utf8'), config)
   await assert.rejects(request({ ext: 'mp3' }), { statusCode: 409 })
-  assert.equal(await readFile(join(preview, 'narracao.m4a'), 'utf8'), 'ab')
-  assert.deepEqual(await readdir(dir), ['preview'])
+  assert.equal(await readFile(join(dir, 'narration.m4a'), 'utf8'), 'ab')
+  assert.deepEqual((await readdir(dir)).sort(), ['narration.m4a', 'preview'])
 })
 
 test('protege a narração existente ou configurada e evita conflito com links', async (t) => {
@@ -118,10 +118,10 @@ test('rejeita corpo inválido e rota indevida antes de publicar dados', async (t
 test('a validação não impede um novo áudio de outra origem e não o sobrescreve', async (t) => {
   const { preview, request } = await setup(t, async () => {
     await assert.rejects(request({ ext: 'mp3' }), { statusCode: 409 })
-    await writeFile(join(preview, 'narracao.ogg'), 'outro')
+    await writeFile(join(preview, 'narration.ogg'), 'outro')
     return 8
   })
   await assert.rejects(request(), { statusCode: 409 })
-  assert.deepEqual(await readdir(preview), ['narracao.ogg'])
-  assert.equal(await readFile(join(preview, 'narracao.ogg'), 'utf8'), 'outro')
+  assert.deepEqual(await readdir(preview), ['narration.ogg'])
+  assert.equal(await readFile(join(preview, 'narration.ogg'), 'utf8'), 'outro')
 })

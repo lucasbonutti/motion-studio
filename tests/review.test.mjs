@@ -48,10 +48,10 @@ async function setup(t) {
   t.after(() => rm(root, { recursive: true, force: true }))
   const channel = randomUUID()
   const video = randomUUID()
-  const folder = join(root, 'canal--' + channel, 'videos', 'video--' + video)
+  const folder = join(root, 'channel--' + channel, 'videos', 'video--' + video)
   await mkdir(folder, { recursive: true })
-  const dir = join(folder, 'revisao')
-  const path = join(dir, 'notas.json')
+  const dir = join(folder, 'review')
+  const path = join(dir, 'notes.json')
   const base = '/api/review/' + channel + '/' + video
   const handler = createReview(root)
 
@@ -94,7 +94,7 @@ test('preserva metadados e a captura JPEG da marca original fora da pasta de pr�
   assert.equal(note.status, 'pending')
   assert.equal(note.image, base + '/' + filename)
   assert.deepEqual(await get(), first)
-  assert.deepEqual(await readdir(folder), ['revisao'])
+  assert.deepEqual(await readdir(folder), ['review'])
   const local = JSON.parse(await readFile(path, 'utf8'))
   assert.deepEqual(local.notes, [{ ...note, image: filename }])
   assert.deepEqual(await readFile(join(dir, filename)), photo)
@@ -156,7 +156,7 @@ test('salvamentos simultâneos preservam todas as anotações e aceitam diferent
   assert.equal(after.notes.length, 5)
   assert.equal(after.notes[0].status, 'approved')
   assert.equal(after.notes[0].text, 'Muito bom.')
-  assert.deepEqual(await readdir(dir), ['notas.json'])
+  assert.deepEqual(await readdir(dir), ['notes.json'])
 })
 
 test('recusa corpos, coordenadas, imagens, tempos, campos protegidos e métodos inválidos', async (t) => {

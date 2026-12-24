@@ -36,7 +36,7 @@ async function readRecord(file) {
 async function versionAt(archive, id) {
   const dir = join(archive, id)
   if (!(await directory(dir))) fail(404, 'Versão não encontrada.')
-  const record = await readRecord(join(dir, 'versao.json'))
+  const record = await readRecord(join(dir, 'version.json'))
   // The download path is derived server-side, never accepted from a metadata file.
   delete record.movie
   if (
@@ -49,11 +49,12 @@ async function versionAt(archive, id) {
     typeof record.createdAt !== 'string'
   )
     fail(409, 'Dados da versão inválidos.')
-  const exported = await readRecord(join(dir, 'exportacao.json')).catch((e) => {
+  const exported = await readRecord(join(dir, 'export.json')).catch((e) => {
     if (e.code !== 'ENOENT') throw e
   })
-  if (exported) {
-    const file = join(dir, 'final.mp4')
+  const exportsDir = join(dirname(archive), 'exports')
+  if (exported && (await directory(exportsDir))) {
+    const file = join(exportsDir, id + '.mp4')
     const stat = await lstat(file).catch((e) => {
       if (e.code !== 'ENOENT') throw e
     })
@@ -78,7 +79,7 @@ async function snapshot(root, archive, body) {
     body.name.length > 120
   )
     fail(400, 'Confira a duração e o nome da versão.')
-  const data = await manifest(root, '')
+  const data = await manifest(root, '', true)
   if (!data.scenes.length) fail(422, 'Adicione uma cena antes de guardar uma versão.')
   if (data.revision !== body.revision)
     fail(409, 'A prévia mudou. Confira o quadro atual e tente novamente.')
@@ -102,18 +103,19 @@ async function snapshot(root, archive, body) {
   )
   if (existing && body.reuse === true) return existing
   const id = randomUUID()
-  const tmp = await mkdtemp(join(archive, '.nova-'))
+  const tmp = await mkdtemp(join(archive, '.new-'))
   try {
     const preview = join(tmp, 'preview')
     await mkdir(preview)
-    const inv = await inventory(root)
+    const inv = await inventory(root, true)
     if (inv.revision !== data.revision) fail(409, 'A prévia está sendo atualizada. Tente novamente.')
     for (const path of inv.files) {
       const output = join(preview, path)
       await mkdir(dirname(output), { recursive: true })
-      await copyFile(join(root, path), output, constants.COPYFILE_EXCL | constants.COPYFILE_FICLONE)
+      const source = inv.voice?.name === path ? inv.voice.path : join(root, path)
+      await copyFile(source, output, constants.COPYFILE_EXCL | constants.COPYFILE_FICLONE)
     }
-    if ((await inventory(root)).revision !== data.revision)
+    if ((await inventory(root, true)).revision !== data.revision)
       fail(409, 'A prévia mudou durante a cópia. Tente novamente.')
     const record = {
       id,
@@ -125,7 +127,7 @@ async function snapshot(root, archive, body) {
       format,
       seconds,
     }
-    await writeFile(join(tmp, 'versao.json'), JSON.stringify(record, null, 2) + '\n', {
+    await writeFile(join(tmp, 'version.json'), JSON.stringify(record, null, 2) + '\n', {
       flag: 'wx',
       mode: 0o600,
     })
@@ -178,8 +180,10 @@ export function createVersions(channelsPath) {
       }
       const tmp = join(folder, '.' + randomUUID() + '.json')
       await writeFile(tmp, JSON.stringify(info, null, 2) + '\n', { flag: 'wx' })
-      await rename(output, join(folder, 'final.mp4'))
-      await rename(tmp, join(folder, 'exportacao.json'))
+      const exportsDir = join(dirname(archive), 'exports')
+      await directory(exportsDir, true)
+      await rename(output, join(exportsDir, version.id + '.mp4'))
+      await rename(tmp, join(folder, 'export.json'))
       Object.assign(job, { state: 'done', fraction: 1, message: 'MP4 verificado.' })
     } catch (e) {
       Object.assign(job, { state: 'failed', message: e.message?.slice(0, 350) || 'Erro na exportação.' })
@@ -191,7 +195,7 @@ export function createVersions(channelsPath) {
     if (!match) return false
     const [, channel, video, id, action] = match
     const root = await projectPreview(channelsPath, channel, video)
-    const archive = join(dirname(root), 'versoes')
+    const archive = join(dirname(root), 'versions')
     if (!id && req.method === 'GET') {
       respond(res, 200, { versions: await history(archive), job: jobs.get(root) ?? null })
     } else if (!id && req.method === 'POST') {

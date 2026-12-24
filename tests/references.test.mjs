@@ -33,7 +33,7 @@ const media = '/refs/TikTok/Salvos%20gerais/TT-G001_a%C3%A7%C3%A3o.mp4'
 async function fixture(t) {
   const dir = await mkdtemp(join(tmpdir(), 'studio-catalog-'))
   t.after(() => rm(dir, { recursive: true, force: true }))
-  const root = join(dir, 'Refs')
+  const root = join(dir, 'references')
   const handler = createReferences(root)
   const folder = join(root, 'Analises/TT-G001')
   await mkdir(join(folder, 'quadros'), { recursive: true })
@@ -167,4 +167,29 @@ test('a ausência de Refs não impede abrir o app', async (t) => {
   assert.deepEqual(outcome.references, [])
   assert.deepEqual(outcome.techniques, [])
   assert.ok(outcome.warning)
+})
+
+test('an English catalog and its analysis files work without changing the original archive', async (t) => {
+  const { handler, root } = await fixture(t)
+  const write = (path, value) => writeFile(join(root, path), JSON.stringify(value))
+  const id = 'TT-G001'
+  await mkdir(join(root, 'analyses', id, 'frames'), { recursive: true })
+  await write('catalog.json', [
+    { id, platform: 'TikTok', file: filename, title: 'Original', author: 'example', duration: 68.5 },
+  ])
+  await write('analyses/index.json', [{ id, title: 'New title', score: 8, techniques: [{ id: 'T01' }] }])
+  await write('analyses/techniques.json', [{ id: 'T01', name: 'Colour', examples: [{ id }] }])
+  await writeFile(join(root, 'analyses', id, 'frames', 'cover.jpg'), 'updated')
+  await writeFile(join(root, 'analyses', id, 'sheet.html'), 'sheet')
+  const data = JSON.parse((await request(handler, '/api/library')).text)
+  assert.equal(data.references.length, 1)
+  const [item] = data.references
+  assert.equal(item.title, 'New title')
+  assert.equal(item.score, 8)
+  assert.equal(data.techniques[0].name, 'Colour')
+  assert.equal((await request(handler, item.poster)).text, 'updated')
+  assert.equal((await request(handler, item.sheet)).text, 'sheet')
+  assert.equal((await request(handler, item.video)).text, '0123456789')
+  await write('catalog.json', [])
+  await assert.rejects(handler.videoPath(id), { statusCode: 404 })
 })

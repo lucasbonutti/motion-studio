@@ -7,8 +7,8 @@ import { execFileSync } from 'node:child_process'
 import { chromium } from 'playwright-core'
 import { studio } from '../server/start.mjs'
 const tmp = await mkdtemp(join(tmpdir(), 'ms-brief-'))
-const channelsPath = join(tmp, 'Canais')
-const app = studio({ channelsPath, refsPath: join(tmp, 'Refs'), cachePath: join(tmp, 'cache') })
+const channelsPath = join(tmp, 'channels')
+const app = studio({ channelsPath, refsPath: join(tmp, 'references'), cachePath: join(tmp, 'cache') })
 let browser
 try {
   await once(app.listen(0, '127.0.0.1'), 'listening')
@@ -68,14 +68,19 @@ try {
     if (process.env.STUDIO_SCREENSHOTS)
       await page.screenshot({ path: join(process.env.STUDIO_SCREENSHOTS, name + '.png') })
   }
-  await page.goto(base + '/#/canais/' + c.id)
+  await page.goto(base + '/#/channels/' + c.id)
+  await button('Copiar pedido de identidade').click()
+  await page.waitForFunction(() => window.brief?.includes('create-channel/SKILL.md'))
+  const setupBrief = await page.evaluate(() => window.brief)
+  assert(setupBrief.includes(join(channelsPath, c.path, 'SKILL.md')))
+  assert(setupBrief.includes('CLAUDE.md da raiz') && !setupBrief.includes('AGENTS.md'))
   await button('Definir identidade').click()
   await page
     .locator('textarea[aria-label="Identidade do canal"]')
     .fill('Luz quente e tipografia sem serifa.')
   await button('Salvar').click()
   await button('Ver identidade').waitFor()
-  await page.goto(base + '/#/canais/' + c.id + '/videos/' + v.id)
+  await page.goto(base + '/#/channels/' + c.id + '/videos/' + v.id)
   await page.getByRole('tab', { name: 'Roteiro' }).click()
   await page.locator('textarea[aria-label="Roteiro"]').fill('A luz do sol reúne todas as cores.')
   await page.getByRole('tab', { name: 'Prévia' }).click()
@@ -85,7 +90,7 @@ try {
   await button('Salvar roteiro').click()
   await button('Salvo').waitFor()
   await script.fill('Meu rascunho')
-  await writeFile(join(dir, 'roteiro.txt'), 'O agente alterou o texto.')
+  await writeFile(join(dir, 'script.txt'), 'O agente alterou o texto.')
   await page.evaluate(() => window.dispatchEvent(new Event('focus')))
   await page.getByText('O arquivo mudou. Seu rascunho foi mantido.').waitFor()
   assert.equal(await script.inputValue(), 'Meu rascunho')
@@ -97,7 +102,11 @@ try {
   await page.waitForFunction(() => window.brief?.includes('Aguarde minha aprovação'))
   const first = await page.evaluate(() => window.brief)
   assert(
-    first.includes('identidade/SKILL.md') && first.includes('roteiro.txt') && !first.includes('/Refs/'),
+    first.includes('../../SKILL.md') &&
+      first.includes('CLAUDE.md da raiz') &&
+      first.includes(dir) &&
+      first.includes('script.txt') &&
+      !first.includes('/references/'),
   )
   await copyFile('demo/stills/0-0.jpg', join(dir, 'storyboard/01.jpg'))
   await button('Atualizar storyboard').click()
@@ -107,10 +116,10 @@ try {
   await button('Copiar pedido de produção').click()
   await page.waitForFunction(() => window.brief.includes('amostra aprovada'))
   const production = await page.evaluate(() => window.brief)
-  assert(production.includes('por código, sem framework de vídeo'))
+  assert(production.includes('por código') && production.includes('storyboard/'))
   assert(production.includes('Surpreenda-me. A direção de arte é toda sua.'))
-  assert(production.includes('Veja o resultado, refine o que precisar'))
-  assert(!production.includes('/Refs/'))
+  assert(!/framework|\/docs\/|previewGuide|Motion Studio|create-channel/i.test(production))
+  assert(!production.includes('/references/'))
   await shot('production')
   await copyFile('demo/stills/1-0.jpg', join(dir, 'storyboard/01.jpg'))
   await button('Atualizar storyboard').click()
@@ -140,7 +149,11 @@ try {
   await page.getByRole('button', { name: /Copiar correções/ }).click()
   await page.waitForFunction(() => window.brief.includes('Aproximar a câmera'))
   const corrections = await page.evaluate(() => window.brief)
-  assert(corrections.includes('identidade/SKILL.md') && corrections.includes('-marcada.jpg'))
+  for (const prompt of [first, production, corrections]) {
+    assert(prompt.includes('CLAUDE.md da raiz') && prompt.includes('../../SKILL.md'))
+    assert(!/AGENTS\.md|\/CLAUDE\.md|\/docs\//i.test(prompt))
+  }
+  assert(corrections.includes('SKILL.md') && corrections.includes('-marked.jpg'))
   await button('Exportar').click()
   await button('Exportar MP4').click()
   const link = page.getByRole('link', { name: 'Baixar MP4' })
@@ -151,6 +164,10 @@ try {
   const firstHistory = await (await fetch(base + '/api/versions/' + id)).json()
   assert.equal(firstHistory.versions.length, 1)
   assert.equal(firstHistory.versions[0].movie.mode, 'copy')
+  assert.equal(
+    firstHistory.versions[0].movie.path,
+    join(dir, 'exports', firstHistory.versions[0].id + '.mp4'),
+  )
   assert.equal(firstHistory.versions[0].movie.frames, 60)
   console.log(
     'Seta, estados de revisão, leitura de FPS e download idêntico ao MP4 original verificados.',
@@ -201,14 +218,14 @@ try {
   console.log('MP4 com AAC preservado, inclusive com o monitor silenciado.')
   await button('Fechar').click()
   // A legacy export can have the same file revision but no separate soundtrack.
-  execFileSync('ffmpeg', ['-v', 'error', '-i', master, '-vn', join(dir, 'preview', 'trilha.wav')])
+  execFileSync('ffmpeg', ['-v', 'error', '-i', master, '-vn', join(dir, 'preview', 'music.wav')])
   const current = await (await fetch(base + '/api/preview/' + id + '/manifest')).json()
   const request = { name: 'Com trilha', seconds: 1, revision: current.revision, reuse: true }
   const legacy = await post('versions/' + id, request)
-  const archive = join(dir, 'versoes', legacy.id)
-  await copyFile(master, join(archive, 'final.mp4'))
+  const archive = join(dir, 'versions', legacy.id)
+  await copyFile(master, join(dir, 'exports', legacy.id + '.mp4'))
   await writeFile(
-    join(archive, 'exportacao.json'),
+    join(archive, 'export.json'),
     JSON.stringify({ bytes: (await readFile(master)).length }),
   )
   await page.reload()
@@ -222,7 +239,7 @@ try {
   assert.equal(await link.getAttribute('href'), '/api/versions/' + id + '/' + mixed.id + '/movie')
   console.log('Exportação antiga preservada sem substituir a nova mixagem.')
   assert.deepEqual(errors, [])
-  await writeFile(join(dir, 'preview', 'cena.js'), 'export default function f(){}')
+  await writeFile(join(dir, 'preview', 'scene.js'), 'export default function f(){}')
   const stale = await fetch(base + '/api/versions/' + id, {
     method: 'POST',
     headers: { origin: base, 'content-type': 'application/json' },

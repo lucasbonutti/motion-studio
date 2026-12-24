@@ -306,7 +306,7 @@ export function References({ saved = false }: { saved?: boolean }) {
         text="Use o marcador nas capas para reunir suas referências favoritas neste navegador."
         icon={<Bookmark />}
       >
-        <a className="btn primary" href="#/referencias">
+        <a className="btn primary" href="#/references">
           Explorar referências
         </a>
       </Empty>

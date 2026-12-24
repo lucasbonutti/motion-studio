@@ -1,7 +1,7 @@
 import { createHash, createHmac, randomBytes } from 'node:crypto'
 import { constants } from 'node:fs'
 import { lstat, open, readdir } from 'node:fs/promises'
-import { extname, join, resolve } from 'node:path'
+import { dirname, extname, join, resolve } from 'node:path'
 import { pipeline } from 'node:stream/promises'
 
 const uuid = '[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}'
@@ -107,7 +107,10 @@ export function isNarrationName(file) {
 }
 
 export function isMusicName(file) {
-  return /^(?:musica|música|trilha)\.[a-z0-9]+$/i.test(file.normalize('NFC')) && allowed(file, sounds)
+  return (
+    /^(?:music|soundtrack|musica|música|trilha)\.[a-z0-9]+$/i.test(file.normalize('NFC')) &&
+    allowed(file, sounds)
+  )
 }
 
 export async function projectPreview(base, channel, video) {
@@ -116,9 +119,24 @@ export async function projectPreview(base, channel, video) {
   return join(videoPath, 'preview')
 }
 
+// Only this named input can cross the preview boundary. The demo and saved versions
+// are always self-contained and must never see the current video's recording.
+export async function recording(root) {
+  const matches = (await readdir(dirname(root))).filter(
+    (file) => /^narration\./i.test(file) && isNarrationName(file),
+  )
+  if (matches.length > 1) throw invalid('Mantenha uma única narração na pasta do vídeo.')
+  const name = matches[0]
+  if (!name) return null
+  const path = join(dirname(root), name)
+  const stat = await lstat(path, { bigint: true })
+  if (!stat.isFile() || stat.nlink !== 1n) throw invalid('Use uma narração local sem vínculos.')
+  return { name, path, stat }
+}
+
 // Hash metadata rather than large media files. A rename, edit, addition or removal
 // of any publicly addressable dependency changes the revision of the live preview.
-export async function inventory(root) {
+export async function inventory(root, live = false) {
   const items = new Map()
   let directories = 0
   async function visit(relative, depth) {
@@ -148,10 +166,18 @@ export async function inventory(root) {
     }
   }
   if (await directory(root, true)) await visit('', 0)
+  const voice = live ? await recording(root) : null
+  if (voice) {
+    if ([...items.keys()].some(isNarrationName))
+      throw invalid('Há duas narrações. Confira a pasta do vídeo e preview/.')
+    const { stat, name } = voice
+    items.set(name, [stat.ino, stat.ctimeNs, stat.mtimeNs, stat.size].join(':'))
+  }
+  if (items.size > maxFiles) throw invalid('A prévia aceita até 2.000 arquivos públicos por vídeo.')
   const files = [...items.keys()].sort()
   const hash = createHash('sha256')
   for (const file of files) hash.update(file + '\0' + items.get(file) + '\n')
-  return { files, items, revision: hash.digest('hex').slice(0, 24) }
+  return { files, items, revision: hash.digest('hex').slice(0, 24), voice }
 }
 
 async function manifestFile(path) {
@@ -221,6 +247,8 @@ function detectScene(files) {
   const choices = [
     'index.html',
     'index.htm',
+    'scene.js',
+    'scene.mjs',
     'cena.js',
     'cena.mjs',
     'video.mp4',
@@ -262,8 +290,8 @@ async function nativeTiming(path, signature) {
   probed.set(path, { signature, value })
   return value
 }
-export async function manifest(root, assetBase) {
-  const { files, items, revision } = await inventory(root)
+export async function manifest(root, assetBase, live = false) {
+  const { files, items, revision } = await inventory(root, live)
   // macOS can present accent marks in decomposed form in directory listings.
   const lookup = new Map(files.map((file) => [file.normalize('NFC'), file]))
   const name = files.find((file) => file.toLowerCase() === 'manifest.json')
@@ -464,13 +492,14 @@ export function createPreview({ channelsPath, demoPath }) {
         ? await projectPreview(resolve(channelsPath), channel, video)
         : resolve(demoPath)
       if (version) {
-        const archive = resolve(root, '..', 'versoes')
+        const archive = resolve(root, '..', 'versions')
         await directory(archive)
         await directory(join(archive, version))
         root = join(archive, version, 'preview')
       }
+      const live = !!channel && !version
       if (action === 'manifest') {
-        const data = JSON.stringify(await manifest(root, assetBase))
+        const data = JSON.stringify(await manifest(root, assetBase, live))
         res.writeHead(200, {
           'Content-Type': 'application/json; charset=utf-8',
           'Content-Length': Buffer.byteLength(data),
@@ -478,13 +507,10 @@ export function createPreview({ channelsPath, demoPath }) {
         res.end(req.method === 'HEAD' ? undefined : data)
       } else {
         if (path.startsWith('~') && !authenticated) throw missing()
-        await sendFile(
-          root,
-          authenticated ? path.slice(token.length) : path,
-          req,
-          res,
-          new URL(assetBase, url),
-        )
+        const file = authenticated ? path.slice(token.length) : path
+        const name = decodeURIComponent(file)
+        const original = live && isNarrationName(name) && (await recording(root))?.name === name
+        await sendFile(original ? dirname(root) : root, file, req, res, new URL(assetBase, url))
       }
       return true
     } catch (error) {

@@ -20,12 +20,12 @@ import { createProduction, prepareChannelSkill } from '../server/production.mjs'
 async function setup(t) {
   const root = await mkdtemp(join(tmpdir(), 'ms-production-'))
   t.after(() => rm(root, { recursive: true, force: true }))
-  const base = join(root, 'Canais')
+  const base = join(root, 'channels')
   const channel = randomUUID()
   const c = '/api/production/' + channel
   const video = randomUUID()
   const v = c + '/' + video
-  const owner = join(base, 'canal--' + channel)
+  const owner = join(base, 'channel--' + channel)
   const dir = join(owner, 'videos', 'video--' + video)
   await mkdir(dir, { recursive: true })
   const route = createProduction(base)
@@ -77,20 +77,20 @@ test('skill local, criação sob demanda, edição concorrente e preservação d
 test('roteiro do vídeo não modifica a voz nem substitui um texto atualizado fora do estúdio', async (t) => {
   const { dir, v, send } = await setup(t)
   await mkdir(join(dir, 'preview'))
-  await writeFile(join(dir, 'preview', 'narracao.wav'), 'Voz')
+  await writeFile(join(dir, 'preview', 'narration.wav'), 'Voz')
   const result = await send(v, { action: 'script', version: null, text: 'Teste 1' })
-  assert.equal(await readFile(join(dir, 'roteiro.txt'), 'utf8'), 'Teste 1')
+  assert.equal(await readFile(join(dir, 'script.txt'), 'utf8'), 'Teste 1')
   const results = await Promise.allSettled(
     ['A', 'B'].map((text) => send(v, { action: 'script', text, version: result.scriptVersion })),
   )
   assert.equal(results.filter((x) => x.status === 'fulfilled').length, 1)
   assert.equal(results.find((x) => x.status === 'rejected').reason.statusCode, 409)
-  await writeFile(join(dir, 'roteiro.txt'), 'Atualizado')
+  await writeFile(join(dir, 'script.txt'), 'Atualizado')
   await assert.rejects(send(v, { action: 'script', text: 'Perdido', version: result.scriptVersion }), {
     statusCode: 409,
   })
   assert.equal((await send(v)).script, 'Atualizado')
-  assert.equal(await readFile(join(dir, 'preview', 'narracao.wav'), 'utf8'), 'Voz')
+  assert.equal(await readFile(join(dir, 'preview', 'narration.wav'), 'utf8'), 'Voz')
 })
 
 test('aprovação fica vinculada à amostra revisada, inclusive após reinício e substituição com nome igual', async (t) => {
@@ -100,7 +100,7 @@ test('aprovação fica vinculada à amostra revisada, inclusive após reinício 
   assert.equal(start.folder, join(dir, 'storyboard'))
   await assert.rejects(send(v, { action: 'approve', revision: start.revision }), { statusCode: 400 })
   const { folder } = start
-  for (const name of ['10.png', '2.png', '.cache.jpg', 'roteiro.txt', '1.jpg'])
+  for (const name of ['10.png', '2.png', '.cache.jpg', 'script.txt', '1.jpg'])
     await writeFile(join(folder, name), name)
   const board = await send(v)
   assert.deepEqual(
@@ -138,9 +138,9 @@ test('a produção rejeita rotas cruzadas, links simbólicos, arquivos vinculado
   await mkdir(outside)
   await writeFile(join(outside, 'segredo'), 'segredo')
   for (const path of [
-    join(owner, 'identidade'),
+    join(owner, 'SKILL.md'),
     folder,
-    join(dir, 'roteiro.txt'),
+    join(dir, 'script.txt'),
     join(folder, 'img.png'),
   ]) {
     const stash = path + '.original'

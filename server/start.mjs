@@ -27,8 +27,8 @@ const fail = (statusCode, message) => {
 }
 
 export function studio({
-  channelsPath = join(root, 'Canais'),
-  refsPath = join(root, 'Refs'),
+  channelsPath = join(root, 'channels'),
+  refsPath = join(root, 'references'),
   cachePath = join(root, '.studio', 'preview'),
   demoPath = join(root, 'demo'),
 } = {}) {
@@ -172,21 +172,19 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   if (process.argv.includes('--dev')) {
     const { build } = await import('vite')
     const watcher = await build({
-      build: { watch: { exclude: ['**/Refs/**', '**/Canais/**', '**/.studio/**'] } },
+      build: { watch: { exclude: ['**/references/**', '**/channels/**', '**/.studio/**'] } },
     })
     await new Promise((ok, err) =>
       watcher.on('event', (e) => (e.code === 'END' ? ok() : e.code === 'ERROR' && err(e.error))),
     )
   }
   // A second copy of the app, such as a branch under trial, can use the same channels and library.
-  const data = process.env.STUDIO_DATA
-  const app = studio(
-    data && {
-      channelsPath: join(data, 'Canais'),
-      refsPath: join(data, 'Refs'),
-      cachePath: join(data, '.studio', 'preview'),
-    },
-  )
+  const data = process.env.STUDIO_DATA || root
+  const app = studio({
+    channelsPath: join(data, 'channels'),
+    refsPath: join(data, 'references'),
+    cachePath: join(data, '.studio', 'preview'),
+  })
   app.on('error', (e) => {
     console.error(e.code === 'EADDRINUSE' ? 'A porta ' + port + ' já está em uso.' : e)
     process.exit(1)

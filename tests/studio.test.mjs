@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { once } from 'node:events'
-import { mkdtemp, readFile, rm } from 'node:fs/promises'
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { request } from 'node:http'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -9,8 +9,12 @@ import { studio } from '../server/start.mjs'
 
 test('Motion Studio no servidor HTTP local', async (t) => {
   const root = await mkdtemp(join(tmpdir(), 'motion-http-'))
-  const channelsPath = join(root, 'Canais')
-  const server = studio({ channelsPath, refsPath: join(root, 'Refs'), cachePath: join(root, 'cache') })
+  const channelsPath = join(root, 'channels')
+  const server = studio({
+    channelsPath,
+    refsPath: join(root, 'references'),
+    cachePath: join(root, 'cache'),
+  })
   t.after(async () => {
     if (server.listening) await new Promise((done) => server.close(done))
     await rm(root, { recursive: true, force: true })
@@ -88,23 +92,50 @@ test('Motion Studio no servidor HTTP local', async (t) => {
     await send(videos + '/' + video.id, {
       method: 'PATCH',
       headers: json,
-      body: { status: 'Em revisão' },
+      body: { status: 'review' },
     })
     const { data: channels } = await send('/api/channels')
     assert.equal(channels.length, 1)
     assert.equal(channels[0].name, 'Mecânica')
     assert.equal(channels[0].videos[0].id, video.id)
-    assert.equal(channels[0].videos[0].status, 'Em revisão')
+    assert.equal(channels[0].videos[0].status, 'review')
     const saved = JSON.parse(await readFile(join(channelsPath, video.path, 'video.json'), 'utf8'))
-    assert.equal(saved.status, 'Em revisão')
+    assert.equal(saved.status, 'review')
     for (const path of [
-      '/Canais/' + video.path + '/video.json',
+      '/channels/' + video.path + '/video.json',
       '/server/start.mjs',
       '/package.json',
       '/.studio/config.json',
     ]) {
       await send(path, { status: 404 })
     }
+  })
+
+  await t.test('versions keep a private copy of the video-level narration', async () => {
+    const {
+      data: [channel],
+    } = await send('/api/channels')
+    const video = channel.videos[0]
+    const id = channel.id + '/' + video.id
+    const dir = join(channelsPath, video.path)
+    const recording = join(dir, 'narration.mp3')
+    await writeFile(recording, 'first take')
+    await writeFile(join(dir, 'preview', 'scene.js'), 'export function renderFrame() {}')
+    const { data: live } = await send('/api/preview/' + id + '/manifest')
+    const { data: version } = await send('/api/versions/' + id, {
+      method: 'POST',
+      status: 201,
+      headers: json,
+      body: { revision: live.revision, seconds: 1, name: 'First cut' },
+    })
+    await writeFile(recording, 'second take')
+    const { data: archived } = await send('/api/preview/' + id + '/versions/' + version.id + '/manifest')
+    assert.equal(archived.revision, version.archivedRevision)
+    assert.equal(archived.narration, 'narration.mp3')
+    const audio = async (manifest) =>
+      (await fetch(origin + manifest.assetBase + manifest.narration)).text()
+    assert.equal(await audio(archived), 'first take')
+    assert.equal(await audio(live), 'second take')
   })
 
   await t.test('biblioteca independente e somente leitura', async () => {

@@ -14,7 +14,7 @@ import {
   Trash2,
   X,
 } from 'lucide-react'
-import { api, useStudio } from '../model'
+import { api, useStudio, videoScope } from '../model'
 import { Modal } from '../ui'
 import { markSent, onStoryboard } from '../pulse'
 import { timestamp, type Clip, type Transport } from './playback'
@@ -71,8 +71,8 @@ function target(t: Transport, clip: Clip | undefined, revision: string): Target 
     revision,
   }
 }
-function request(notes: Note[], path: string, shots: Map<string, string>, skill?: string) {
-  const title = path.split('/revisao/')[0]
+function request(notes: Note[], path: string, shots: Map<string, string>, hasIdentity: boolean) {
+  const workspace = path.replace(/\/review\/notes\.json$/, '')
   const details = notes.map((n, i) => {
     const m = n.mark
     const area = m?.points.length
@@ -98,22 +98,15 @@ function request(notes: Note[], path: string, shots: Map<string, string>, skill?
       ' · ' +
       n.src +
       area +
-      (capture ? ' · revisao/' + capture : '') +
+      (capture ? ' · review/' + capture : '') +
       '\n' +
       n.text
     )
   })
   return [
-    'Revise estes pontos do vídeo em “' +
-      title +
-      '”. ' +
-      (skill ? 'Use a identidade em “' + skill + '”. ' : '') +
-      'Preserve a narração e o que já aprovei. Consulte referências ou vídeos anteriores só se eu os indicar. Veja o resultado, refine e atualize a prévia. Deixe as aprovações comigo.',
-    'Veja as capturas indicadas abaixo. Tempos em minutos, segundos e quadros. Traçados completos em “' +
-      path +
-      '” com origem no canto superior esquerdo.',
+    videoScope(workspace, hasIdentity),
+    'Aplique estas correções e atualize a prévia. Tempos em minutos, segundos e quadros. Traçados em review/notes.json.',
     ...details,
-    'Se eu disser “isto” ou “aqui” no chat, revisao/agora.json mostra o que estou vendo no editor.',
   ].join('\n\n')
 }
 
@@ -150,7 +143,7 @@ export function useReviews({
   const route = 'review/' + id
   const changed = useRef(0)
   const storage = 'studio.saturno.notes'
-  // The agent may update notas.json while the editor is open.
+  // The agent may update notes.json while the editor is open.
   useEffect(() => {
     if (demo) {
       try {
@@ -322,9 +315,7 @@ export function useReviews({
     warn('')
     try {
       if (items.length) await snapshot()
-      const identity = await api<{ identity: string; skillPath: string }>(
-        'production/' + id.split('/')[0],
-      ).catch(() => null)
+      const identity = await api<{ identity: string }>('production/' + id.split('/')[0])
       const shots = new Map<string, string>()
       for (const note of pending) {
         if (!note.mark || !note.image) continue
@@ -341,12 +332,7 @@ export function useReviews({
           )
         }
       }
-      const brief = request(
-        pending,
-        all.path,
-        shots,
-        identity?.identity ? identity.skillPath : undefined,
-      )
+      const brief = request(pending, all.path, shots, !!identity.identity)
       try {
         await navigator.clipboard.writeText(brief)
         markSent(id, 'preview', revision)
@@ -355,7 +341,7 @@ export function useReviews({
         window.prompt('Copie para o chat', brief)
       }
     } catch (e) {
-      warn('Não foi possível guardar a versão atual. ' + (e as Error).message)
+      warn('Não foi possível preparar as correções. ' + (e as Error).message)
     } finally {
       work(false)
     }

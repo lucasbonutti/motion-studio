@@ -13,7 +13,15 @@ import {
   RotateCcw,
   Trash2,
 } from 'lucide-react'
-import { api, clock, useStudio, type Channel, type Video } from './model'
+import {
+  api,
+  clock,
+  projectInstructions,
+  useStudio,
+  videoScope,
+  type Channel,
+  type Video,
+} from './model'
 import { Modal, Path } from './ui'
 import { proportion } from './film'
 import { markSent, onStoryboard, type Board, type Sample } from './pulse'
@@ -166,7 +174,8 @@ export function ChannelProduction({ channel }: { channel: Channel }) {
       </p>
     ) : null
   const prompt =
-    'Vamos definir a identidade do canal “' +
+    projectInstructions +
+    ' Vamos definir a identidade do canal “' +
     channel.name +
     '” em ' +
     channel.language +
@@ -486,39 +495,25 @@ function SampleDialog({
 function videoPrompt(channel: Channel, video: Video, data: Board, voice: boolean, fixes: string[] = []) {
   const approved = !!data.approvedAt
   const revising = !approved && fixes.length > 0
-  const work = approved
-    ? 'Parta da amostra aprovada em storyboard/. Veja o resultado, refine o que precisar e entregue os arquivos-fonte e a prévia em preview/video.mp4. Se preferir uma prévia interativa, veja “' +
-      data.previewGuide +
-      '”.'
+  const action = approved
+    ? 'Produza por código o vídeo “' + video.title + '” a partir da amostra aprovada em storyboard/.'
     : revising
-      ? 'Atualize as imagens numeradas em storyboard/ e preserve os quadros que não comentei. Aguarde minha aprovação antes de animar.'
-      : 'Salve algumas imagens numeradas em storyboard/ (PNG, JPG, WebP ou AVIF). Aguarde minha aprovação antes de animar.'
-  const identity = data.hasIdentity ? 'Use apenas a skill deste canal em “' + data.skillPath + '”. ' : ''
-  const script = data.script.trim() ? 'Siga roteiro.txt. ' : ''
+      ? 'Ajuste os quadros comentados de “' + video.title + '” em storyboard/.'
+      : 'Crie uma amostra em storyboard para “' + video.title + '”.'
   return [
-    (approved
-      ? 'Crie por código, sem framework de vídeo, um motion graphics'
-      : revising
-        ? 'Refine o storyboard do motion graphics'
-        : 'Crie uma amostra em storyboard para o motion graphics') +
-      ' “' +
-      video.title +
-      '” em ' +
+    videoScope(data.workspace, data.hasIdentity),
+    action +
+      ' ' +
       channel.language +
-      ', formato ' +
+      ', ' +
       video.format +
-      (voice
-        ? '. A narração em preview/ define o tempo. Preserve a gravação.'
-        : ', cerca de ' + video.duration + ' s.'),
+      (voice ? ', no tempo da narração.' : ', cerca de ' + video.duration + ' s.'),
+    data.script.trim() && 'Siga script.txt.',
     video.description,
-    'Quero uma peça autoral de portfólio, visualmente extraordinária. Surpreenda-me. A direção de arte é toda sua.',
-    identity + 'Consulte referências ou vídeos anteriores só se eu os indicar.',
-    'Trabalhe em “' + data.workspace + '”. ' + script + work,
-    approved &&
-      'Se eu disser “isto” ou “aqui” no chat, revisao/agora.json mostra o que estou vendo no editor.',
-    ...(fixes.length
-      ? [approved ? 'Aplique também estes comentários na animação.' : 'Meus comentários:', ...fixes]
-      : []),
+    !revising &&
+      'Quero uma peça autoral de portfólio, visualmente extraordinária. Surpreenda-me. A direção de arte é toda sua.',
+    !approved && 'Aguarde minha aprovação antes de animar.',
+    ...(fixes.length ? ['Meus comentários', ...fixes] : []),
   ]
     .filter(Boolean)
     .join('\n')
@@ -576,7 +571,7 @@ export function VideoProduction({
   const fixes = open.map(
     (n) =>
       n.src +
-      (n.image ? ', captura em revisao/' + n.id + (n.mark ? '-marcada' : '') + '.jpg' : '') +
+      (n.image ? ', captura em review/' + n.id + (n.mark ? '-marked' : '') + '.jpg' : '') +
       '\n' +
       n.text,
   )

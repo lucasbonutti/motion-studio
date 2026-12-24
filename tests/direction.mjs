@@ -8,8 +8,8 @@ import { chromium } from 'playwright-core'
 import { studio } from '../server/start.mjs'
 
 const root = await mkdtemp(join(tmpdir(), 'motion-direction-'))
-const channelsPath = join(root, 'Canais')
-const app = studio({ channelsPath, cachePath: join(root, 'cache'), refsPath: join(root, 'Refs') })
+const channelsPath = join(root, 'channels')
+const app = studio({ channelsPath, cachePath: join(root, 'cache'), refsPath: join(root, 'references') })
 let browser
 try {
   app.listen(0, '127.0.0.1')
@@ -54,7 +54,7 @@ try {
   const id = channel.id + '/' + video.id
   const folder = join(channelsPath, video.path)
   const source = join(folder, 'preview')
-  const index = join(folder, 'revisao', 'notas.json')
+  const index = join(folder, 'review', 'notes.json')
   const notes = async () => JSON.parse(await readFile(index, 'utf8')).notes
   const scene = (red) =>
     writeFile(
@@ -152,7 +152,7 @@ try {
   assert.equal(first.mark.kind, 'circle')
   assert.equal(first.src, 'cor.js')
   first.mark.points.flat().forEach((v, i) => assert(Math.abs(v - [0.25, 0.3, 0.65, 0.62][i]) < 0.01))
-  const jpeg = await readFile(join(folder, 'revisao', first.image))
+  const jpeg = await readFile(join(folder, 'review', first.image))
   assert.equal(jpeg.readUIntBE(0, 3), 0xffd8ff)
   await button('Ver quadro anotado').click()
   await page.locator('.note-photo .mark-graphic[data-kind="circle"]').waitFor()
@@ -212,14 +212,16 @@ try {
   await page.getByRole('button', { name: /Copiar correções/ }).click()
   await page.waitForFunction(() => !!window.copied)
   const brief = await page.evaluate(() => window.copied)
-  assert.ok(brief.includes(index))
+  assert.ok(
+    brief.includes(folder) && brief.includes('review/notes.json') && brief.includes('CLAUDE.md da raiz'),
+  )
   assert.ok(brief.includes('Abrir mais o círculo'))
   assert.ok(brief.includes('#sol'))
   assert.ok(brief.includes('00:00:10'))
   for (const note of [first, pen, sun, mp4]) {
-    const annotated = note.id + '-marcada.jpg'
-    assert.ok(brief.includes('revisao/' + annotated))
-    const image = await readFile(join(folder, 'revisao', annotated))
+    const annotated = note.id + '-marked.jpg'
+    assert.ok(brief.includes('review/' + annotated))
+    const image = await readFile(join(folder, 'review', annotated))
     assert.equal(image.readUIntBE(0, 3), 0xffd8ff)
   }
   const circleRGB = execFileSync(
@@ -228,7 +230,7 @@ try {
       '-v',
       'error',
       '-i',
-      join(folder, 'revisao', first.id + '-marcada.jpg'),
+      join(folder, 'review', first.id + '-marked.jpg'),
       '-f',
       'rawvideo',
       '-pix_fmt',
@@ -254,7 +256,7 @@ try {
   await at(10)
   assert.deepEqual(await pixel(old), [50, 50, 18, 255])
   assert.deepEqual(await pixel(current), [202, 50, 18, 255])
-  assert.deepEqual(await readFile(join(folder, 'revisao', first.image)), jpeg)
+  assert.deepEqual(await readFile(join(folder, 'review', first.image)), jpeg)
   await button('Cortina').click()
   await page.getByLabel('Posição da cortina').fill('30')
   assert.match(await page.locator('.pane.before').getAttribute('style'), /inset\(0px 70% 0px 0px\)/)
@@ -274,7 +276,7 @@ try {
   await moveTo(1)
   await button('Selecionar elemento').click()
   await layer.click()
-  const pointer = join(folder, 'revisao', 'agora.json')
+  const pointer = join(folder, 'review', 'current.json')
   let now
   for (let i = 0; i < 40 && now?.selected?.selector !== '#sol'; i++) {
     await new Promise((resolve) => setTimeout(resolve, 100))

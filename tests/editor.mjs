@@ -8,8 +8,12 @@ import { chromium } from 'playwright-core'
 import { studio } from '../server/start.mjs'
 
 const root = await mkdtemp(join(tmpdir(), 'motion-editor-'))
-const channelsPath = join(root, 'Canais')
-const server = studio({ channelsPath, cachePath: join(root, 'cache'), refsPath: join(root, 'Refs') })
+const channelsPath = join(root, 'channels')
+const server = studio({
+  channelsPath,
+  cachePath: join(root, 'cache'),
+  refsPath: join(root, 'references'),
+})
 let browser
 try {
   server.listen(0, '127.0.0.1')
@@ -154,7 +158,7 @@ try {
   // Encode the current frame in the green channel, and the source revision in red.
   const render = (red) =>
     writeFile(
-      join(preview, 'cena.js'),
+      join(preview, 'scene.js'),
       'export default function render({ctx, frame}){ctx.fillStyle="rgb(' +
         red +
         ',"+frame+",0)";ctx.fillRect(0,0,64,64)}',
@@ -196,7 +200,7 @@ try {
   await playing(false)
   console.log('Troca de código na prévia local preservou o quadro e a pausa.')
   await writeFile(
-    join(preview, 'cena.js'),
+    join(preview, 'scene.js'),
     "export default function render(){throw Error('Erro proposital de revisão')}",
   )
   await page.getByText('Erro proposital de revisão', { exact: true }).waitFor()
@@ -237,7 +241,7 @@ try {
       }
     }
   })
-  await writeFile(join(preview, 'narracao.wav'), 'stub')
+  await writeFile(join(preview, 'narration.wav'), 'stub')
   await page.locator('.recorded canvas').waitFor()
   await page.waitForFunction(
     () => document.querySelector('.track-content').getAttribute('aria-valuemax') === '95',

@@ -198,7 +198,7 @@ test(
       '<html><body><script>window.renderFrame=({frame})=>document.body.style.background=frame?"lime":"red"</script></body></html>',
     )
     await writeFile(
-      join(root, 'cena.js'),
+      join(root, 'scene.js'),
       'export default function({ctx,globalTime,width,height}){ctx.fillStyle=globalTime===0.25?"#ff0":"#fff";ctx.fillRect(0,0,width,height)}',
     )
     ffmpeg('-f', 'lavfi', '-i', 'color=c=black:s=180x320', '-frames:v', '1', join(root, 'fundo.png'))
@@ -206,7 +206,7 @@ test(
       join(root, 'manifest.json'),
       JSON.stringify({
         fps: 8,
-        scenes: ['index.html', 'cena.js', 'fundo.png', 'video.mp4'].map((src, i) => ({
+        scenes: ['index.html', 'scene.js', 'fundo.png', 'video.mp4'].map((src, i) => ({
           start: i / 4,
           src,
         })),
@@ -255,13 +255,13 @@ test('mistura música e efeitos no instante e no volume pedidos, sem alterar a n
       ...['-f', 'lavfi', '-i', 'sine=frequency=' + frequency + ':sample_rate=48000:duration=' + seconds],
       join(root, name),
     )
-  tone('narracao.wav', 300, 0.5)
-  assert(await hasAudioSignal(join(root, 'narracao.wav')))
-  await renderMovie({ ...options, manifest: { ...options.manifest, narration: 'narracao.wav' } })
+  tone('narration.wav', 300, 0.5)
+  assert(await hasAudioSignal(join(root, 'narration.wav')))
+  await renderMovie({ ...options, manifest: { ...options.manifest, narration: 'narration.wav' } })
   const alone = level(output, 0.05, 0.15, 300)
   const onset = level(output, 0, 0.004, 300)
   await rm(output)
-  tone('trilha.wav', 1200, 3)
+  tone('music.wav', 1200, 3)
   tone('impacto.wav', 5000, 0.2)
   await writeFile(
     join(root, 'manifest.json'),
@@ -269,7 +269,7 @@ test('mistura música e efeitos no instante e no volume pedidos, sem alterar a n
       fps: 24,
       scenes: [{ start: 0, src: 'video.mp4' }],
       audio: [
-        { kind: 'music', src: 'trilha.wav', volume: 0.5 },
+        { kind: 'music', src: 'music.wav', volume: 0.5 },
         { kind: 'effect', title: 'Impacto', src: 'impacto.wav', start: 0.25, volume: 1 },
       ],
     }),

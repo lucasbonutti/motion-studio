@@ -31,7 +31,7 @@ function client(base) {
 async function setup(t) {
   const parent = await mkdtemp(join(tmpdir(), 'motion-projects-'))
   t.after(() => rm(parent, { recursive: true, force: true }))
-  const base = join(parent, 'Canais')
+  const base = join(parent, 'channels')
   return { base, parent, send: client(base) }
 }
 
@@ -54,23 +54,31 @@ test('canal e vídeo sobrevivem à reabertura, com arquivos separados e caminhos
   assert.equal(v.path, c.path + '/videos/tempo--' + v.id)
   assert.equal(v.duration, 70)
   assert.equal(v.format, '9:16')
-  assert.equal(v.status, 'Rascunho')
+  assert.equal(v.status, 'draft')
   await send('PATCH', collection + '/' + v.id, {
     title: 'Uma volta',
-    status: 'Em revisão',
+    status: 'review',
     duration: 80,
     format: '1:1',
   })
   const updated = await send('PATCH', '/' + c.id, { name: 'Outro nome', color: '#123ABC' })
   assert.equal(updated.path, c.path)
   assert.equal(updated.videos[0].path, v.path)
-  assert.equal(updated.videos[0].status, 'Em revisão')
+  assert.equal(updated.videos[0].status, 'review')
   assert.deepEqual(await client(base)('GET', ''), [updated])
-  const disk = JSON.parse(await readFile(join(base, c.path, 'canal.json'), 'utf8'))
+  const disk = JSON.parse(await readFile(join(base, c.path, 'channel.json'), 'utf8'))
   assert.equal(disk.name, 'Outro nome')
   assert.equal(disk.videos, undefined)
   assert.equal(disk.path, undefined)
-  assert.deepEqual((await readdir(join(base, v.path))).sort(), ['preview', 'video.json'])
+  assert.deepEqual((await readdir(join(base, v.path))).sort(), [
+    'assets',
+    'exports',
+    'preview',
+    'review',
+    'storyboard',
+    'versions',
+    'video.json',
+  ])
   assert.deepEqual(await readdir(join(base, v.path, 'preview')), [])
 })
 
@@ -78,7 +86,7 @@ test('arquivamento reversível de canais e vídeos sem apagar arquivos de produ�
   const { base, send } = await setup(t)
   const c = await send('POST', '', { name: 'Sombras' })
   const v = await send('POST', '/' + c.id + '/videos', { title: 'Uma história' })
-  const source = join(base, v.path, 'roteiro.txt')
+  const source = join(base, v.path, 'script.txt')
   await writeFile(source, 'Conteúdo')
   for (const archived of [true, false]) {
     await send('PATCH', '/' + c.id + '/videos/' + v.id, { archived })
@@ -139,7 +147,7 @@ test('edições simultâneas preservam os campos das duas requisições', async 
 test('um arquivo de metadados inválido nunca é sobrescrito', async (t) => {
   const { send, base } = await setup(t)
   const c = await send('POST', '', { name: 'História' })
-  const meta = join(base, c.path, 'canal.json')
+  const meta = join(base, c.path, 'channel.json')
   await writeFile(meta, '{')
   await send('PATCH', '/' + c.id, { name: 'A' }, 409)
   assert.equal(await readFile(meta, 'utf8'), '{')
@@ -151,7 +159,7 @@ test('bloqueia links simbólicos na raiz, nos canais, na pasta videos e em metad
   const dir = join(base, c.path)
   const outside = join(parent, 'fora')
   await mkdir(outside)
-  for (const path of [base, dir, join(dir, 'videos'), join(dir, 'canal.json')]) {
+  for (const path of [base, dir, join(dir, 'videos'), join(dir, 'channel.json')]) {
     const original = path + '.original'
     await rename(path, original)
     await symlink(outside, path)
@@ -162,4 +170,23 @@ test('bloqueia links simbólicos na raiz, nos canais, na pasta videos e em metad
   }
   assert.deepEqual(await readdir(outside), [])
   assert.deepEqual(await send('GET', ''), [c])
+})
+
+test('one identity per channel, no per-channel instruction files or extra skill directory', async (t) => {
+  const { base, send } = await setup(t)
+  for (const name of ['Science', 'History']) {
+    const channel = await send('POST', '', { name })
+    const dir = join(base, channel.path)
+    assert.deepEqual((await readdir(dir)).sort(), ['SKILL.md', 'channel.json', 'videos'])
+    const skill = await readFile(join(dir, 'SKILL.md'), 'utf8')
+    assert.match(skill, new RegExp('^---\\nname: channel-' + channel.id + '\\ndescription: '))
+    assert.equal(skill.split('---\n').at(-1).trim(), '')
+    await send('POST', '/' + channel.id + '/videos', { title: 'Pilot' })
+  }
+  const files = await readdir(base, { recursive: true })
+  assert.deepEqual(
+    files.filter((name) => /(^|\/)(AGENTS|CLAUDE)\.md$/i.test(name)),
+    [],
+  )
+  assert.equal(files.filter((name) => name.endsWith('/SKILL.md')).length, 2)
 })

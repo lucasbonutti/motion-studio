@@ -17,6 +17,7 @@ import {
   count,
   match,
   statuses,
+  statusLabels,
   useStudio,
   videoUrl,
   type Editor,
@@ -220,7 +221,9 @@ export function ProjectForm({ editor }: { editor: Editor }) {
               Etapa
               <select name="status" defaultValue={editor.video?.status ?? statuses[0]}>
                 {statuses.map((s) => (
-                  <option key={s}>{s}</option>
+                  <option key={s} value={s}>
+                    {statusLabels[s]}
+                  </option>
                 ))}
               </select>
             </label>
@@ -405,7 +408,7 @@ export function ChannelPage({ channel: c }: { channel: Channel }) {
   const list = c.videos.filter(
     (v) =>
       v.archived === archived &&
-      (status === 'Todas as etapas' || v.status === status) &&
+      (status === 'Todas as etapas' || statusLabels[v.status] === status) &&
       match(q, v.title, v.description),
   )
   const add = !c.archived && (
@@ -450,7 +453,7 @@ export function ChannelPage({ channel: c }: { channel: Channel }) {
             label="Etapa"
             value={status}
             set={setStatus}
-            items={['Todas as etapas', ...statuses]}
+            items={['Todas as etapas', ...Object.values(statusLabels)]}
           />
         </div>
       )}

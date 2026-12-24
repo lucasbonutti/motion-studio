@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { clock, videoUrl, type Channel, type Video } from './model'
+import { clock, statusLabels, videoUrl, type Channel, type Video } from './model'
 import { asset, type Manifest } from './editor/playback'
 import { nextStep, type Pulse } from './pulse'
 
@@ -138,7 +138,7 @@ export function VideoCard({
       <b>{video.title}</b>
       {owner && <span className="video-owner">{channel.name}</span>}
       <span className="turn" data-turn={video.archived ? undefined : next?.turn}>
-        {video.archived ? 'Arquivado' : (next?.title ?? video.status)}
+        {video.archived ? 'Arquivado' : (next?.title ?? statusLabels[video.status])}
       </span>
     </a>
   )

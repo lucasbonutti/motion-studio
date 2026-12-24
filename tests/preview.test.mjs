@@ -10,11 +10,11 @@ import { createPreview, projectPreview, isNarrationName } from '../server/previe
 async function setup(t) {
   const base = await mkdtemp(join(tmpdir(), 'editor-preview-'))
   t.after(() => rm(base, { recursive: true, force: true }))
-  const channelsPath = join(base, 'Canais')
+  const channelsPath = join(base, 'channels')
   const demoPath = join(base, 'demo')
   const channel = randomUUID(),
     video = randomUUID()
-  const owner = join(channelsPath, 'canal--' + channel, 'videos', 'filme--' + video)
+  const owner = join(channelsPath, 'channel--' + channel, 'videos', 'filme--' + video)
   await mkdir(owner, { recursive: true })
   const directory = join(owner, 'preview')
   const url = '/api/preview/' + channel + '/' + video + '/'
@@ -70,17 +70,17 @@ test('Vídeo vazio é válido sem criar pastas; a pasta de demonstração é ind
 test('Autodetecção de imagem, vídeo, módulo, página e narração', async (t) => {
   const { directory, save, manifest } = await setup(t)
   await mkdir(directory)
-  await save('narracao.ogg')
-  assert.equal((await manifest()).narration, 'narracao.ogg')
+  await save('narration.ogg')
+  assert.equal((await manifest()).narration, 'narration.ogg')
   assert.equal(isNarrationName('narração.M4A'), true)
-  assert.equal(isNarrationName('pasta/narracao.wav'), false)
+  assert.equal(isNarrationName('pasta/narration.wav'), false)
   for (const filename of [
     'imagem.webp',
     'video.mov',
     'video.webm',
     'video.mp4',
-    'cena.mjs',
-    'cena.js',
+    'scene.mjs',
+    'scene.js',
     'index.html',
   ]) {
     await save(filename)
@@ -170,11 +170,11 @@ test('Leitura de módulos no sandbox usa caminho com permissão por projeto e nu
   const { directory, save, manifest, request } = await setup(t)
   await mkdir(join(directory, 'public'), { recursive: true })
   await save('public/módulo 1.mjs', 'export default 1')
-  await save('cena.js')
+  await save('scene.js')
   await save('public/bg.svg', '<svg/>')
   const headers = { origin: 'null', 'sec-fetch-site': 'cross-site' }
   await assert.rejects(request('manifest', headers), { statusCode: 403 })
-  await assert.rejects(request('files/cena.js', headers), { statusCode: 403 })
+  await assert.rejects(request('files/scene.js', headers), { statusCode: 403 })
   const { assetBase } = await manifest()
   const path = assetBase + 'public/' + encodeURIComponent('módulo 1.mjs') + '?v=42'
   const js = await request(path, headers)
@@ -191,13 +191,13 @@ test('Leitura de módulos no sandbox usa caminho com permissão por projeto e nu
   await assert.rejects(request(path, { origin: 'https://example.org' }), { statusCode: 403 })
   const demo = await manifest('/api/preview/demo/manifest')
   const token = demo.assetBase.split('/').at(-2)
-  await assert.rejects(request('files/' + token + '/cena.js', headers), { statusCode: 403 })
+  await assert.rejects(request('files/' + token + '/scene.js', headers), { statusCode: 403 })
 })
 
 test('Intervalos HTTP para vídeo e áudio preservam os bytes solicitados', async (t) => {
   const { directory, save, request } = await setup(t)
   await mkdir(directory)
-  for (const name of ['narracao.wav', 'video.mp4']) {
+  for (const name of ['narration.wav', 'video.mp4']) {
     await save(name, '0123456789')
     const path = 'files/' + name
     const head = await request(path, {}, 'HEAD')
@@ -249,4 +249,29 @@ test('Isolamento do diretório, arquivos ocultos, caminho codificado e links', a
   await symlink(owner, directory)
   await assert.rejects(manifest(), { statusCode: 409 })
   await assert.rejects(request('files/video.json'), { statusCode: 409 })
+})
+
+test('the original voice is the only video input visible outside preview, even with a signed URL', async (t) => {
+  const { owner, directory, request, manifest, save } = await setup(t)
+  await mkdir(directory)
+  await save('index.html', 'test')
+  const before = await manifest()
+  await writeFile(join(owner, 'narration.mp3'), 'original')
+  await writeFile(join(owner, 'script.txt'), 'private')
+  await writeFile(join(owner, 'secret.mp3'), 'private')
+  const current = await manifest()
+  assert.equal(current.narration, 'narration.mp3')
+  assert.notEqual(current.revision, before.revision)
+  const url = current.assetBase
+  const headers = { origin: 'null' }
+  assert.equal((await request(url + 'narration.mp3', headers)).data, 'original')
+  for (const file of ['script.txt', 'secret.mp3', '..%2Fsecret.mp3', 'video.json'])
+    await assert.rejects(request(url + file, headers), { statusCode: 404 })
+  await save('narration.mp3', 'duplicate')
+  await assert.rejects(manifest(), { statusCode: 422 })
+  await rm(join(directory, 'narration.mp3'))
+  await rm(join(owner, 'narration.mp3'))
+  await symlink(join(owner, 'secret.mp3'), join(owner, 'narration.mp3'))
+  await assert.rejects(manifest(), { statusCode: 422 })
+  await assert.rejects(request(url + 'narration.mp3', headers), { statusCode: 422 })
 })

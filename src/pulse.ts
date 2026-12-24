@@ -7,7 +7,6 @@ export type Sample = { name: string; src: string }
 export type Board = {
   folder: string
   workspace: string
-  previewGuide: string
   skillPath: string
   hasIdentity: boolean
   script: string
@@ -64,7 +63,7 @@ export function nextStep({ channel, video }: Item, { board, notes, manifest }: P
     href,
   })
   const hasPreview = !!manifest?.scenes.length
-  if (video.status === 'Concluído')
+  if (video.status === 'completed')
     return {
       turn: 'done',
       rank: 9,

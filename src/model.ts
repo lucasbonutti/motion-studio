@@ -64,7 +64,26 @@ export const Studio = createContext<Workspace | null>(null)
 export function useStudio() {
   return useContext(Studio)!
 }
-export const statuses = ['Rascunho', 'Storyboard', 'Em produção', 'Em revisão', 'Concluído']
+export const statusLabels: Record<string, string> = {
+  draft: 'Rascunho',
+  storyboard: 'Storyboard',
+  production: 'Em produção',
+  review: 'Em revisão',
+  completed: 'Concluído',
+}
+export const statuses = Object.keys(statusLabels)
+
+export const projectInstructions = 'Leia o CLAUDE.md da raiz do projeto.'
+
+export function videoScope(workspace: string, identity: boolean) {
+  return (
+    projectInstructions +
+    ' Trabalhe em “' +
+    workspace +
+    '”.' +
+    (identity ? ' Siga a identidade em ../../SKILL.md.' : '')
+  )
+}
 export const clock = (t: number) =>
   Math.floor(t / 60) + ':' + String(Math.floor(t % 60)).padStart(2, '0')
 export const date = (s: string) =>
@@ -78,7 +97,7 @@ export function match(q: string, ...parts: unknown[]) {
     .split(/\s+/)
     .every((word) => content.includes(word))
 }
-export const channelUrl = (channel: Channel) => '#/canais/' + channel.id
+export const channelUrl = (channel: Channel) => '#/channels/' + channel.id
 export const videoUrl = (c: Channel, v: Video) => '#/editor/' + c.id + '/' + v.id
 export const active = <T extends Project>(items: T[]) => items.filter((it) => !it.archived)
 export async function api<T>(path: string, method = 'GET', body?: unknown): Promise<T> {

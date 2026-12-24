@@ -21,10 +21,14 @@ const failure = (statusCode, message) => Object.assign(new Error(message), { sta
 const missing = () => failure(404, 'Arquivo da biblioteca não encontrado.')
 
 // Keep access narrow even if users store other documents next to the original archive.
-const pages =
+const legacyPages =
   /^(?:Indice\.md|(?:Analises|Piloto)\/(?:index\.html|Resumo\.md|indice\.json)|Analises\/(?:Tecnicas\.(?:html|md)|tecnicas\.json|style\.css|(?:filter|player)\.js))$/
-const sheetAssets =
+const legacyAssets =
   /^(?:Analises|Piloto)\/(?:IG|TT|X)-G?\d+\/(?:Ficha\.(?:md|html)|analise\.json|(?:capitulos|fala|traducao-pt)\.vtt|quadros\/(?:capa|cena-\d+|tec-\d+-\d+|passo-\d+)\.jpg)$/
+const pages =
+  /^(?:index\.md|analyses\/(?:index\.(?:html|json)|summary\.md|techniques\.(?:html|md|json)|style\.css|(?:filter|player)\.js))$/
+const sheetAssets =
+  /^analyses\/(?:IG|TT|X)-G?\d+\/(?:sheet\.(?:md|html)|analysis\.json|(?:chapters|speech|translation-pt)\.vtt|frames\/(?:cover|scene-\d+|tech-\d+-\d+|step-\d+)\.jpg)$/
 const movie = /^(?:TikTok|Instagram|X)\/(?:[^./\\][^/\\]*\/)*[^./\\][^/\\]*\.(?:mp4|mov|webm)$/i
 
 async function safePath(root, file) {
@@ -40,54 +44,76 @@ async function safePath(root, file) {
   return path
 }
 
-async function readIndex(root, file) {
+async function readIndex(root, file, absent = []) {
   try {
     const rows = JSON.parse(await readFile(await safePath(root, file), 'utf8'))
     if (!Array.isArray(rows)) throw new SyntaxError()
     return rows
   } catch (err) {
-    if (err.code === 'ENOENT' || err.code === 'ENOTDIR') return []
+    if (err.code === 'ENOENT' || err.code === 'ENOTDIR') return absent
     if (err instanceof SyntaxError) throw failure(500, 'Não foi possível ler o índice ' + file + '.')
     throw err
   }
 }
 
+// Keep the original imported archive and the links in its analysis pages intact.
+// Use one catalog per library, even if the new catalog is intentionally empty.
+async function readCatalog(root) {
+  const rows = await readIndex(root, 'catalog.json', null)
+  if (rows) return { catalog: rows, legacy: false }
+  const original = await readIndex(root, 'catalogo.json')
+  const catalog = original.map((row) => ({
+    id: row.id,
+    file: row.arquivo,
+    title: row.assunto,
+    author: row.autor,
+    platform: row.plataforma,
+    duration: row.duracao_s,
+    width: row.largura,
+    height: row.altura,
+    priority: row.formato_prioritario,
+    codec: row.video,
+    url: row.url,
+  }))
+  return { catalog, legacy: true }
+}
+
 async function library(root) {
-  const [catalog, entries, techniques] = await Promise.all([
-    readIndex(root, 'catalogo.json'),
-    readIndex(root, 'Analises/indice.json'),
-    readIndex(root, 'Analises/tecnicas.json'),
+  const { catalog, legacy } = await readCatalog(root)
+  const [entries, techniques] = await Promise.all([
+    readIndex(root, legacy ? 'Analises/indice.json' : 'analyses/index.json'),
+    readIndex(root, legacy ? 'Analises/tecnicas.json' : 'analyses/techniques.json'),
   ])
   if (!catalog.length) {
     return {
       references: [],
       techniques: [],
-      warning: 'Nenhuma referência encontrada em Refs/catalogo.json.',
+      warning: 'Nenhuma referência encontrada em references/catalog.json.',
     }
   }
   const indexed = new Map(entries.map((entry) => [entry.id, entry]))
   const references = catalog
-    .filter((item) => movie.test(item.arquivo) && /^(IG|TT|X)-G?\d+$/.test(item.id))
+    .filter((item) => movie.test(item.file) && /^(IG|TT|X)-G?\d+$/.test(item.id))
     .map((item) => {
       const entry = indexed.get(item.id)
-      const folder = 'Analises/' + item.id
+      const folder = (legacy ? 'Analises/' : 'analyses/') + item.id
       return {
         id: item.id,
-        title: entry?.titulo ?? item.assunto,
-        author: item.autor,
-        platform: item.plataforma,
-        duration: item.duracao_s,
-        width: item.largura,
-        height: item.altura,
-        score: entry?.nota_execucao ?? null,
-        priority: Boolean(item.formato_prioritario),
+        title: entry?.title ?? entry?.titulo ?? item.title,
+        author: item.author,
+        platform: item.platform,
+        duration: item.duration,
+        width: item.width,
+        height: item.height,
+        score: entry?.score ?? entry?.nota_execucao ?? null,
+        priority: Boolean(item.priority),
         tags: entry?.tags ?? [],
-        techniques: unique(entry?.tecnicas?.map((t) => t.id) ?? []),
-        language: entry?.idioma ?? '',
-        codec: item.video,
-        poster: entry ? local(folder + '/quadros/capa.jpg') : null,
-        video: local(item.arquivo),
-        sheet: entry ? local(folder + '/Ficha.html') : null,
+        techniques: unique((entry?.techniques ?? entry?.tecnicas)?.map((t) => t.id) ?? []),
+        language: entry?.language ?? entry?.idioma ?? '',
+        codec: item.codec,
+        poster: entry ? local(folder + (legacy ? '/quadros/capa.jpg' : '/frames/cover.jpg')) : null,
+        video: local(item.file),
+        sheet: entry ? local(folder + (legacy ? '/Ficha.html' : '/sheet.html')) : null,
         source: /^https:\/\//i.test(item.url) ? item.url : null,
       }
     })
@@ -96,16 +122,19 @@ async function library(root) {
     references,
     techniques: techniques.map((t) => ({
       id: t.id,
-      name: t.nome,
-      family: t.familia,
-      objective: t.objetivo,
-      layers: t.camadas,
-      logic: t.logica,
-      parameters: t.parametros,
-      test: t.teste,
-      examples: unique(t.exemplos.map((e) => e.id).filter((id) => ids.has(id))),
-      occurrences: t.exemplos.length,
-      sheet: local('Analises/Tecnicas.html') + '#' + encodeURIComponent(t.id),
+      name: t.name ?? t.nome,
+      family: t.family ?? t.familia,
+      objective: t.objective ?? t.objetivo,
+      layers: t.layers ?? t.camadas,
+      logic: t.logic ?? t.logica,
+      parameters: t.parameters ?? t.parametros,
+      test: t.test ?? t.teste,
+      examples: unique((t.examples ?? t.exemplos).map((e) => e.id).filter((id) => ids.has(id))),
+      occurrences: (t.examples ?? t.exemplos).length,
+      sheet:
+        local(legacy ? 'Analises/Tecnicas.html' : 'analyses/techniques.html') +
+        '#' +
+        encodeURIComponent(t.id),
     })),
   }
   if (
@@ -113,7 +142,8 @@ async function library(root) {
     references.some((ref) => !ref.sheet) ||
     catalog.length !== references.length
   ) {
-    results.warning = 'Parte dos itens ou das análises está indisponível. Verifique os índices em Refs.'
+    results.warning =
+      'Parte dos itens ou das análises está indisponível. Verifique os índices em references.'
   }
   return results
 }
@@ -128,10 +158,15 @@ function rangeFor(header, size) {
 }
 
 async function asset(root, file, req, res) {
-  if (!pages.test(file) && !sheetAssets.test(file)) {
+  if (
+    !pages.test(file) &&
+    !sheetAssets.test(file) &&
+    !legacyPages.test(file) &&
+    !legacyAssets.test(file)
+  ) {
     if (!movie.test(file)) throw missing()
-    const catalog = await readIndex(root, 'catalogo.json')
-    if (!catalog.some((row) => row.arquivo === file)) throw missing()
+    const { catalog } = await readCatalog(root)
+    if (!catalog.some((row) => row.file === file)) throw missing()
   }
 
   const path = await safePath(root, file)
@@ -215,11 +250,11 @@ export function createReferences(baseDir) {
     return true
   }
   handler.videoPath = async (id) => {
-    const catalog = await readIndex(baseDir, 'catalogo.json')
+    const { catalog } = await readCatalog(baseDir)
     const entry = catalog.find((row) => row.id === id)
-    if (!entry || !movie.test(entry.arquivo)) throw missing()
+    if (!entry || !movie.test(entry.file)) throw missing()
     try {
-      const path = await safePath(baseDir, entry.arquivo)
+      const path = await safePath(baseDir, entry.file)
       if (!(await stat(path)).isFile()) throw missing()
       return path
     } catch (err) {

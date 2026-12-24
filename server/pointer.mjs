@@ -17,7 +17,7 @@ async function replace(file, data) {
   })
 }
 
-// What the director is looking at right now. The agent reads revisao/agora.json when a chat
+// What the director is looking at right now. The agent reads review/current.json when a chat
 // message says "this one", without a note having been written.
 export function createPointer(channelsPath) {
   let queue = Promise.resolve()
@@ -40,9 +40,9 @@ export function createPointer(channelsPath) {
     checkMark(mark)
     const photo = image === undefined ? null : jpeg(image)
     const task = queue.then(async () => {
-      const dir = join(dirname(await projectPreview(channelsPath, match[1], match[2])), 'revisao')
+      const dir = join(dirname(await projectPreview(channelsPath, match[1], match[2])), 'review')
       if (!(await checkDirectory(dir))) await mkdir(dir, { mode: 0o700 })
-      if (photo) await replace(join(dir, 'agora.jpg'), photo)
+      if (photo) await replace(join(dir, 'current.jpg'), photo)
       const seconds = (n) => Math.round((n / fps) * 1000) / 1000
       const data = {
         seconds: seconds(frame),
@@ -53,10 +53,10 @@ export function createPointer(channelsPath) {
         revision,
         range: range && { start: seconds(range[0]), end: seconds(range[1] + 1) },
         selected: mark,
-        image: photo ? 'agora.jpg' : null,
+        image: photo ? 'current.jpg' : null,
         updatedAt: new Date().toISOString(),
       }
-      await replace(join(dir, 'agora.json'), JSON.stringify(data, null, 2) + '\n')
+      await replace(join(dir, 'current.json'), JSON.stringify(data, null, 2) + '\n')
     })
     queue = task.catch(() => {})
     await task

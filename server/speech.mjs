@@ -4,7 +4,7 @@ import { constants } from 'node:fs'
 import { mkdtemp, open, readFile, rename, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { basename, dirname, extname, join } from 'node:path'
-import { manifest, projectPreview } from './preview.mjs'
+import { manifest, projectPreview, recording } from './preview.mjs'
 import { respond } from './projects.mjs'
 import { hasAudioSignal } from './render.mjs'
 import { probeAudio } from './voice.mjs'
@@ -72,13 +72,13 @@ function validate(data) {
         validWord(p) && (p.words === undefined || (Array.isArray(p.words) && p.words.every(validWord))),
     )
   )
-    fail(409, 'Verifique o arquivo falas.json.')
+    fail(409, 'Verifique o arquivo speech.json.')
   return data
 }
 
 export async function readSpeech(folder) {
   const handle = await open(
-    join(folder, 'falas.json'),
+    join(folder, 'speech.json'),
     constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK,
   ).catch((e) => {
     if (e.code !== 'ENOENT') throw e
@@ -87,19 +87,19 @@ export async function readSpeech(folder) {
   try {
     const stat = await handle.stat()
     if (!stat.isFile() || stat.nlink !== 1 || stat.size > 32 * 1024 * 1024)
-      fail(409, 'Verifique o arquivo falas.json.')
+      fail(409, 'Verifique o arquivo speech.json.')
     return validate(JSON.parse(await handle.readFile('utf8')))
   } catch (e) {
-    if (e instanceof SyntaxError) fail(409, 'Verifique o arquivo falas.json.')
+    if (e instanceof SyntaxError) fail(409, 'Verifique o arquivo speech.json.')
     throw e
   } finally {
     await handle.close()
   }
 }
 
-async function synchronize(root, src, audioRevision, transcribe) {
+async function synchronize(root, src, source, audioRevision, transcribe) {
   const folder = dirname(root)
-  const result = await transcribe(join(root, src))
+  const result = await transcribe(source)
   const data = validate({
     audio: src,
     audioRevision,
@@ -107,12 +107,12 @@ async function synchronize(root, src, audioRevision, transcribe) {
     createdAt: new Date().toISOString(),
     phrases: phrases(result),
   })
-  const tmp = join(folder, '.falas-' + randomUUID())
+  const tmp = join(folder, '.speech-' + randomUUID())
   try {
     await writeFile(tmp, JSON.stringify(data, null, 2) + '\n', { flag: 'wx', mode: 0o600 })
-    if ((await manifest(root, '')).audioRevision !== audioRevision)
+    if ((await manifest(root, '', true)).audioRevision !== audioRevision)
       throw Error('A narração mudou durante a transcrição. Sincronize as falas de novo.')
-    await rename(tmp, join(folder, 'falas.json'))
+    await rename(tmp, join(folder, 'speech.json'))
   } finally {
     await rm(tmp, { force: true })
   }
@@ -134,11 +134,13 @@ export function createSpeech(channelsPath, transcribe = whisper) {
       job = { state: 'running' }
       jobs.set(folder, job)
       try {
-        const { narration, embeddedAudio, audioRevision } = await manifest(root, '')
+        const { narration, embeddedAudio, audioRevision } = await manifest(root, '', true)
         const src = narration || embeddedAudio
         if (!src) fail(409, 'Adicione a narração antes de sincronizar as falas.')
-        if (narration) await probeAudio(join(root, src), extname(src).slice(1).toLowerCase())
-        void synchronize(root, src, audioRevision, transcribe)
+        const voice = await recording(root)
+        const source = voice?.name === src ? voice.path : join(root, src)
+        if (narration) await probeAudio(source, extname(src).slice(1).toLowerCase())
+        void synchronize(root, src, source, audioRevision, transcribe)
           .then(() => jobs.delete(folder))
           .catch((e) => jobs.set(folder, { state: 'failed', message: e.message.slice(0, 300) }))
       } catch (e) {

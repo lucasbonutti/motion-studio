@@ -8,8 +8,8 @@ import { studio } from '../server/start.mjs'
 
 // Comments on storyboard images, the request that carries them, and whose turn it is at home.
 const root = await mkdtemp(join(tmpdir(), 'motion-storyboard-'))
-const channelsPath = join(root, 'Canais')
-const app = studio({ channelsPath, cachePath: join(root, 'cache'), refsPath: join(root, 'Refs') })
+const channelsPath = join(root, 'channels')
+const app = studio({ channelsPath, cachePath: join(root, 'cache'), refsPath: join(root, 'references') })
 let browser
 try {
   await once(app.listen(0, '127.0.0.1'), 'listening')
@@ -59,7 +59,7 @@ try {
   }
   const button = (name) => page.getByRole('button', { name, exact: true })
   const home = async (text) => {
-    await page.goto(base + '/#/inicio')
+    await page.goto(base + '/#/home')
     await page.locator('.video-card .turn', { hasText: text }).waitFor()
   }
 
@@ -86,7 +86,7 @@ try {
   assert.equal(await page.locator('.ms-samples .count').count(), 1)
   await shot('storyboard')
 
-  const { notes } = JSON.parse(await readFile(join(dir, 'revisao', 'notas.json'), 'utf8'))
+  const { notes } = JSON.parse(await readFile(join(dir, 'review', 'notes.json'), 'utf8'))
   assert.equal(notes.length, 1)
   assert.equal(notes[0].src, 'storyboard/03.jpg')
   assert.equal(notes[0].mark.kind, 'circle')
@@ -98,7 +98,7 @@ try {
   const brief = await page.evaluate(() => window.copied)
   assert(brief.includes('Aproximar o planeta') && brief.includes('storyboard/03.jpg'))
   assert(brief.includes('Aguarde minha aprovação antes de animar'))
-  const flat = await readFile(join(dir, 'revisao', notes[0].id + '-marcada.jpg'))
+  const flat = await readFile(join(dir, 'review', notes[0].id + '-marked.jpg'))
   assert.equal(flat.readUIntBE(0, 3), 0xffd8ff)
   await home('Com o agente desde')
   await shot('com-o-agente')
@@ -135,8 +135,8 @@ try {
   await page.waitForFunction(() => window.copied?.includes('Manter o brilho na animação'))
   const approved = await page.evaluate(() => window.copied)
   assert(approved.includes('amostra aprovada') && !approved.includes('Aproximar o planeta'))
-  const [, marked] = approved.match(/revisao\/([\w-]+-marcada\.jpg)/)
-  assert.equal((await readFile(join(dir, 'revisao', marked))).readUIntBE(0, 3), 0xffd8ff)
+  const [, marked] = approved.match(/review\/([\w-]+-marked\.jpg)/)
+  assert.equal((await readFile(join(dir, 'review', marked))).readUIntBE(0, 3), 0xffd8ff)
 
   // Storyboard comments stay out of the player. Notes on the film show on their scene.
   await cp('demo', join(dir, 'preview'), { recursive: true })

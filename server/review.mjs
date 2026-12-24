@@ -10,7 +10,7 @@ const noteFields = ['text', 'frame', 'endFrame', 'fps', 'scene', 'src', 'revisio
 const imageLimit = 4 * 1024 * 1024
 const indexLimit = 32 * 1024 * 1024
 const bodyLimit = 4 * Math.ceil(imageLimit / 3) + 256 * 1024
-const badIndex = 'Verifique revisao/notas.json. As anotações originais foram preservadas.'
+const badIndex = 'Verifique review/notes.json. As anotações originais foram preservadas.'
 
 function fail(statusCode, message) {
   throw Object.assign(new Error(message), { statusCode })
@@ -222,8 +222,8 @@ export function createReview(channelsPath, fallback) {
     const body = reading ? null : await requestBody(req)
 
     async function handle() {
-      const dir = join(dirname(await projectPreview(channelsPath, channel, video)), 'revisao')
-      const path = join(dir, 'notas.json')
+      const dir = join(dirname(await projectPreview(channelsPath, channel, video)), 'review')
+      const path = join(dir, 'notes.json')
       const exists = await checkDirectory(dir)
       const notes = exists ? await readNotes(path) : []
       // Keep a flattened picture for the agent, separate from the clean capture
@@ -234,7 +234,7 @@ export function createReview(channelsPath, fallback) {
           fail(409, 'Confira a anotação e a captura antes de copiar.')
         fields(body, ['image'])
         const image = jpeg(body.image)
-        const name = item + '-marcada.jpg'
+        const name = item + '-marked.jpg'
         const file = join(dir, name)
         const tmp = file + '.' + randomUUID()
         await writeNew(tmp, image)

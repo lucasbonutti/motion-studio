@@ -24,7 +24,7 @@ npm run build
 npm start
 ```
 
-Abra a **[demonstração de Saturno](http://127.0.0.1:4317/#/editor)** ou entre no [estúdio](http://127.0.0.1:4317/). Nas próximas vezes, dê dois cliques em `Abrir Motion Studio.command` no Finder. Mantenha a janela do terminal aberta durante o uso. Pressione Control+C para encerrar o servidor.
+Abra a **[demonstração de Saturno](http://127.0.0.1:4317/#/editor)** ou entre no [estúdio](http://127.0.0.1:4317/). Nas próximas vezes, dê dois cliques em `Open Motion Studio.command` no Finder. Mantenha a janela do terminal aberta durante o uso. Pressione Control+C para encerrar o servidor.
 
 ## Primeira revisão
 
@@ -38,7 +38,7 @@ Abra a **[demonstração de Saturno](http://127.0.0.1:4317/#/editor)** ou entre 
 
 ## Liberdade de criação
 
-**Prender o agente demais reduz a qualidade criativa.** Comece com um único `preview/video.mp4`. Para experimentar uma cena ao vivo, salve `preview/index.html` ou um módulo como `preview/cena.js`. Use `preview/manifest.json` para combinar cenas e faixas de áudio. A [demonstração de Saturno](demo/) mistura JavaScript e HTML na mesma timeline.
+**Prender o agente demais reduz a qualidade criativa.** Comece com um único `preview/video.mp4`. Para experimentar uma cena ao vivo, salve `preview/index.html` ou um módulo como `preview/scene.js`. Use `preview/manifest.json` para combinar cenas e faixas de áudio. A [demonstração de Saturno](demo/) mistura JavaScript e HTML na mesma timeline.
 
 | Atalho | Ação |
 | --- | --- |
@@ -50,7 +50,9 @@ Abra a **[demonstração de Saturno](http://127.0.0.1:4317/#/editor)** ou entre 
 
 ## Arquivos locais
 
-O app escuta em `127.0.0.1`. Os canais, os vídeos, as anotações e as exportações ficam em `Canais/`. O acervo opcional fica em `Refs/`. O Git ignora essas pastas e o cache em `.studio/`. Guarde também os arquivos-fonte do trabalho. Cada versão salva contém apenas os arquivos da pasta `preview/`.
+O app escuta em `127.0.0.1`. O Git ignora `channels/`, `references/` e o cache em `.studio/`. Cada canal tem um único `SKILL.md` para sua identidade. Uma versão salva a prévia e sua narração. Faça também uma cópia dos arquivos-fonte.
+
+Se estiver atualizando uma instalação anterior, pare o servidor e faça uma cópia de `Canais/` e `Refs/`. Confira o plano com `npm run migrate -- --dry-run` e execute `npm run migrate` antes de reiniciar.
 
 A comunicação com a IA acontece no chat do agente que você escolheu. Você indica quais referências ou produções anteriores o agente deve consultar em cada rodada.
 
@@ -60,4 +62,4 @@ Use `npm run dev` para recompilar ao salvar. Recarregue a página após mudar a 
 
 Depois do build, execute `npm run test:editor`, `npm run test:direction`, `npm run test:storyboard` e `npm run test:production`. Essas suítes usam projetos temporários. O teste adicional `npm run test:ui` também precisa de um catálogo local de referências preenchido.
 
-**Guias técnicos** · [Identidade e storyboard](docs/producao.md) · [Integração da prévia](docs/previa.md) · [Direção e exportação](docs/direcao.md)
+**Guias técnicos** · [Identidade e storyboard](docs/production.md) · [Integração da prévia](docs/preview.md) · [Direção e exportação](docs/direction.md)
