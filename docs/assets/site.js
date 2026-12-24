@@ -3,125 +3,206 @@ const all = (selector) => [...document.querySelectorAll(selector)]
 const url = new URL(location.href)
 let pt = (url.searchParams.get('lang') || navigator.language).toLowerCase().startsWith('pt')
 const texts = all('[data-pt]').map((node) => [node, node.textContent])
+const pictures = all('[data-alt-pt]').map((node) => [node, node.alt])
 const labels = all('[data-aria-pt]').map((node) => [node, node.getAttribute('aria-label')])
-const demo = el('.stage')
-const planet = el('.planet')
-const moon = el('.moon')
-const frame = el('#frame')
-const time = el('#time')
-const play = el('#playback')
-const cue = el('#cue')
-const marker = [el('.pointer'), el('.callout')]
-const popup = el('#zoom')
-const image = el('#screen img')
 const steps = all('[data-shot]')
 const docs = el('[data-doc]')
 const repo = docs.href
-const noteFrame = 102
-let raf = 0
+const calm = matchMedia('(prefers-reduced-motion: reduce)')
 
-// Render the same camera position for any given frame, including when scrubbing backwards.
-function seek(value) {
-  const f = Number(value)
-  const u = f / 239
-  const d = u - noteFrame / 239
-  frame.value = f
-  time.value =
-    '00:' + String(Math.floor(f / 30)).padStart(2, '0') + ':' + String(f % 30).padStart(2, '0')
-  frame.setAttribute('aria-valuetext', time.value)
-  el('.scrub').style.setProperty('--progress', 100 * u + '%')
-  planet.style.transform =
-    'translate(' +
-    d * -7 +
-    '%,' +
-    (-50 + d * 5) +
-    '%) rotate(' +
-    (-25 + 19 * d) +
-    'deg) scale(' +
-    (1 + 0.39 * d) +
-    ')'
-  moon.style.transform = 'translate(' + d * 330 + '%,' + d * -210 + '%) scale(' + (1 - d * 0.4) + ')'
-  el('.sun').style.opacity = 0.8 + 0.2 * Math.cos(d * 14)
-  for (const node of marker)
-    node.style.opacity = Math.max(0, 1 - Math.max(0, Math.abs(f - noteFrame) - 16) / 12)
+// The editor is the real app, running on demo data in editor/. It arrives as a picture cut along
+// its own panels, in depth, and the live app takes over once the pieces have closed.
+// x, y, width, height and height above the page, in the pixels of the 1440 x 780 picture.
+const cuts = [
+  [0, 0, 1440, 44, 40],
+  [6, 44, 264, 525, 90],
+  [276, 44, 836, 525, 0],
+  [1118, 44, 316, 525, 90],
+  [6, 575, 1428, 199, 150],
+  [287, 225, 36, 156, 190],
+  [578, 95, 233, 415, 130],
+  [1119, 126, 314, 102, 210],
+]
+const screen3d = el('#screen')
+const layers = el('.layers')
+const wake = el('#wake')
+const pose = { kick: 0, flat: false }
+const compact = () => screen3d.clientWidth < 700
+let app
+let ready = false
+const films = {
+  mar: ['Make the jellyfish glow more.', 'Faça a água-viva brilhar mais.'],
+  juros: ['Highlight only the last bar.', 'Destaque só a última barra.'],
+  fio: ['Make the thread thicker.', 'Engrosse o fio.'],
+  saturno: ['Bring out the light on this ring.', 'Clareie um pouco a borda desse anel.'],
 }
+let film = 'mar'
 
-function transport() {
-  play.setAttribute('aria-label', raf ? (pt ? 'Pausar' : 'Pause') : pt ? 'Reproduzir' : 'Play')
-  el('#playback use').setAttribute('href', raf ? '#pause' : '#play')
-}
-function pause() {
-  cancelAnimationFrame(raf)
-  raf = 0
-  transport()
-}
-play.onclick = () => {
-  if (raf) return pause()
-  const start = performance.now() - (frame.valueAsNumber === 239 ? 0 : (frame.valueAsNumber * 1000) / 30)
-  function tick(now) {
-    const next = Math.max(0, Math.floor((now - start) * 0.03))
-    seek(Math.min(239, next))
-    if (next >= 239) pause()
-    else raf = requestAnimationFrame(tick)
+for (const cut of cuts) {
+  const [x, y, w, h, z] = cut
+  const place = (node, z) => {
+    node.style.cssText = `left:${x / 14.4}%;top:${y / 7.8}%;width:${w / 14.4}%;height:${h / 7.8}%;`
+    node.dataset.z = z
+    layers.append(node)
   }
-  raf = requestAnimationFrame(tick)
-  transport()
+  // What a small piece covers stays dark when it lifts off.
+  if (w < 1000 && h !== 525) place(document.createElement('b'), y === 126 ? 91 : 1)
+  const layer = document.createElement('i')
+  place(layer, z)
+  layer.style.backgroundSize = `${144000 / w}% ${78000 / h}%`
+  layer.style.backgroundPosition = `${w < 1440 ? (x / (1440 - w)) * 100 : 0}% ${(y / (780 - h)) * 100}%`
 }
-frame.oninput = () => {
-  pause()
-  seek(frame.valueAsNumber)
+
+function fit() {
+  if (!app) return
+  // A phone gets the app's own narrow layout. Wider pages show the desktop one, reduced.
+  const w = compact()
+    ? screen3d.clientWidth
+    : Math.max(1240, Math.min(1440, screen3d.clientWidth * 1.17))
+  const scale = screen3d.clientWidth / w
+  app.style.width = w + 'px'
+  app.style.height = screen3d.clientHeight / scale + 'px'
+  app.style.transform = `scale(${scale})`
 }
-cue.onclick = () => {
-  pause()
-  seek(noteFrame)
+function start() {
+  if (app) return
+  app = document.createElement('iframe')
+  app.title = 'Motion Studio'
+  app.src = 'editor/'
+  app.allow = 'clipboard-write; fullscreen'
+  screen3d.append(app)
+  fit()
+  new ResizeObserver(fit).observe(screen3d)
 }
-document.addEventListener('visibilitychange', () => {
-  if (document.hidden) pause()
+const send = (show) =>
+  ready && app.contentWindow.postMessage({ show, film, english: !pt }, location.origin)
+const captions = {
+  start: [
+    'This is the real editor, with a demo project and a simulated agent. Press play, draw on the frame or copy the corrections. Its interface is in Brazilian Portuguese.',
+    'Este é o editor de verdade, com um projeto de demonstração e um agente simulado. Dê play, desenhe no quadro ou copie as correções.',
+  ],
+  noted: [
+    'Your note is saved. On your Mac it becomes a request to your agent, with the frame and the drawing.',
+    'Sua nota foi salva. No seu Mac, ela vira um pedido para o agente, com o quadro e o desenho.',
+  ],
+}
+let caption = 'start'
+const tell = () => (el('#caption').textContent = captions[caption][+pt])
+
+// The request beside the editor: off, note, work, done
+const agent = el('#agent')
+const request = el('#prompt')
+let typing
+function turn(state) {
+  agent.dataset.state = state
+  if (state === 'off') return
+  clearInterval(typing)
+  if (state !== 'note') return void (request.textContent = films[film][+pt])
+  const text = films[film][+pt]
+  if (calm.matches) return void (request.textContent = text)
+  let n = 0
+  request.textContent = ''
+  typing = setInterval(() => {
+    request.textContent = text.slice(0, ++n)
+    if (n === text.length) clearInterval(typing)
+  }, 26)
+}
+el('#send').onclick = () => {
+  turn('work')
+  send('apply')
+}
+el('#compare').onclick = () => send('compare')
+el('#another').onclick = () => {
+  const ids = Object.keys(films)
+  film = ids[(ids.indexOf(film) + 1) % ids.length]
+  turn('off')
+  send(calm.matches ? 'editor' : 'play')
+}
+addEventListener('message', (e) => {
+  if (!app || e.source !== app.contentWindow || e.origin !== location.origin) return
+  const { demo, film: id } = e.data ?? {}
+  if (demo === 'ready') {
+    ready = true
+    screen3d.dataset.ready = ''
+  } else if (demo === 'note') {
+    film = id
+    turn('note')
+  } else if (demo === 'revised') {
+    film = id
+    turn('work')
+    setTimeout(() => agent.dataset.state === 'work' && turn('done'), 4000)
+  } else if (demo === 'changed') turn('done')
+  else if (captions[demo]) {
+    caption = demo
+    tell()
+    // Their own note needs the panel the request was covering.
+    turn('off')
+  }
 })
-seek(noteFrame)
-
-function stars() {
-  const canvas = el('#stars')
-  const scale = Math.min(devicePixelRatio, 2)
-  const w = (canvas.width = Math.round(canvas.clientWidth * scale))
-  const h = (canvas.height = Math.round(canvas.clientHeight * scale))
-  const c = canvas.getContext('2d')
-  let seed = 23
-  const rnd = () => (seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296
-  for (let n = 0; n < 1750; n++) {
-    const x = rnd() * w,
-      y = rnd() * h,
-      a = rnd() ** 7,
-      r = (0.25 + 0.88 * a) * scale
-    c.fillStyle = n % 4 ? '#c4ddff' : '#ffddb3'
-    c.globalAlpha = 0.16 + 0.8 * a
-    c.beginPath()
-    c.arc(x, y, r, 0, Math.PI * 2)
-    c.fill()
-    if (a > 0.94) {
-      c.globalAlpha = 0.15
-      c.fillRect(x - 4 * r, y - 0.25 * r, 8 * r, 0.5 * r)
-      c.fillRect(x - 0.25 * r, y - 4 * r, 0.5 * r, 8 * r)
-    }
+// On a touch screen the page keeps scrolling until the person asks for the editor.
+if (matchMedia('(hover: none)').matches) {
+  wake.hidden = false
+  wake.onclick = () => {
+    wake.hidden = true
+    el('.studio').classList.add('awake')
   }
 }
-new ResizeObserver(stars).observe(demo)
 
-function choose(button) {
-  steps.forEach((item) => item.setAttribute('aria-pressed', String(item === button)))
-  image.src = 'assets/' + button.dataset.shot + '.png'
-  image.alt = button.querySelector('strong').textContent
+// The pieces close once, when the page opens, and the film starts in the live editor.
+let born = 0
+let begun = false
+const landed = () => {
+  screen3d.classList.add('live')
+  if (begun) return
+  begun = true
+  send(calm.matches ? 'editor' : 'play')
+  if (calm.matches) turn('note')
 }
-steps.forEach((button) => (button.onclick = () => choose(button)))
-el('#screen').onclick = () => {
-  const enlarged = el('#zoom img')
-  enlarged.src = image.src
-  enlarged.alt = image.alt
-  popup.showModal()
+function assemble(dt, now) {
+  if (!born) return
+  const u = calm.matches ? 1 : Math.min(1, Math.max(0, (now - born - 250) / 1900))
+  const apart = (1 - u) ** 3.4
+  pose.kick *= Math.exp(-dt * 2.6)
+  const kick = pose.kick > 0.004 ? Math.sin(Math.PI * Math.sqrt(pose.kick)) : 0
+  const flat = u === 1 && !kick
+  if (flat && ready && !begun) landed()
+  if (flat && pose.flat) return
+  pose.flat = flat
+  const live = screen3d.classList.contains('live')
+  const cut = !live && !compact()
+  const e = apart * (cut ? 0.8 : 0.4) + kick * 0.12
+  screen3d.classList.toggle('apart', !flat && cut)
+  if (flat) return void (screen3d.style.transform = '')
+  const wide = screen3d.offsetWidth
+  screen3d.style.transform = `perspective(${wide * 1.55}px) rotateX(${e * 40}deg) rotateY(${e * -13}deg) rotateZ(${e * 7}deg) scale(${1 - e * 0.13})`
+  if (!cut) return
+  for (const node of layers.children)
+    node.style.transform = `translateZ(${((node.dataset.z * wide) / 1440) * e * 1.5}px)`
 }
-popup.onclick = (e) => {
-  if (e.target === popup || e.target.closest('button')) popup.close()
-}
+const cover = el('#screen img')
+cover
+  .decode()
+  .catch(() => {})
+  .then(() => {
+    born = performance.now()
+    start()
+  })
+let last = performance.now()
+requestAnimationFrame(function loop(now) {
+  assemble(Math.min(0.05, (now - last) / 1000), now)
+  last = now
+  requestAnimationFrame(loop)
+})
+
+// A step below opens the same place in the editor above.
+steps.forEach((button) => {
+  button.onclick = () => {
+    el('.studio').scrollIntoView({ block: 'center' })
+    pose.kick = calm.matches ? 0 : 1
+    turn(button.dataset.shot === 'editor' ? 'note' : 'off')
+    send(button.dataset.shot)
+  }
+})
 
 function translate() {
   document.documentElement.lang = pt ? 'pt-BR' : 'en'
@@ -132,12 +213,15 @@ function translate() {
   labels.forEach(([node, english]) =>
     node.setAttribute('aria-label', pt ? node.dataset.ariaPt : english),
   )
+  pictures.forEach(([node, english]) => (node.alt = pt ? node.dataset.altPt : english))
   all('[data-lang]').forEach((button) =>
     button.setAttribute('aria-pressed', String(button.dataset.lang === document.documentElement.lang)),
   )
   docs.href = repo + (pt ? '/blob/main/README.pt-BR.md' : '#readme')
-  transport()
-  choose(el('[data-shot][aria-pressed="true"]'))
+  tell()
+  clearInterval(typing)
+  request.textContent = films[film][+pt]
+  send()
 }
 for (const button of all('[data-lang]')) {
   button.onclick = () => {
@@ -149,6 +233,30 @@ for (const button of all('[data-lang]')) {
   }
 }
 translate()
+
+// The whole command block is always in the page, so it can be copied at any moment.
+if (!calm.matches && 'IntersectionObserver' in window) {
+  const code = el('#commands')
+  const full = code.textContent
+  const typed = document.createElement('span')
+  const rest = document.createElement('span')
+  const caret = document.createElement('i')
+  rest.className = 'rest'
+  code.replaceChildren(typed, caret, rest)
+  rest.textContent = full
+  let n = 0
+  const type = () => {
+    n = Math.min(full.length, n + (n < 53 ? 2 : 1))
+    typed.textContent = full.slice(0, n)
+    rest.textContent = full.slice(n)
+    if (n < full.length) setTimeout(type, full[n - 1] === '\n' ? 260 : 24)
+  }
+  const seen = new IntersectionObserver(
+    ([entry]) => entry.isIntersecting && (seen.disconnect(), setTimeout(type, 350)),
+    { threshold: 0.45 },
+  )
+  seen.observe(code)
+}
 
 let reset
 el('#copy-button').onclick = async () => {
